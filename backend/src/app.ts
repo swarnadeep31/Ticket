@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
+import type { SignOptions } from 'jsonwebtoken';
 import type { Database } from './db/database.js';
 import { UserRepository } from './repositories/userRepository.js';
 import { TokenService } from './services/tokenService.js';
@@ -14,7 +15,8 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 export interface AppDependencies {
   db: Database;
   jwtSecret: string;
-  jwtExpiresIn?: string;
+  /** Token lifetime, e.g. '1d' or '12h'. */
+  jwtExpiresIn?: SignOptions['expiresIn'];
   corsOrigin?: string;
   /** Injectable clock so time-based rules are testable. */
   now?: () => Date;
@@ -29,7 +31,7 @@ export function createApp({
   now = () => new Date(),
 }: AppDependencies): Express {
   const users = new UserRepository(db);
-  const tokens = new TokenService(jwtSecret, jwtExpiresIn as never);
+  const tokens = new TokenService(jwtSecret, jwtExpiresIn);
   const auth = new AuthService(users, tokens);
   const events = new EventService(new EventRepository(db), now);
   const requireAuth = authenticate(tokens, users);

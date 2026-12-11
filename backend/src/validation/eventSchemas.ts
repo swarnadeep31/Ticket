@@ -11,12 +11,13 @@ const isoDateTime = z
   })
   .transform((v) => new Date(v).toISOString());
 
+/** True when `value` has no more than two decimal places (tolerating float noise). */
+const hasAtMostTwoDecimals = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+
 const price = z
   .number('must be a number')
   .nonnegative('must not be negative')
-  .refine((v) => Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, {
-    message: 'must have at most two decimal places',
-  });
+  .refine(hasAtMostTwoDecimals, { message: 'must have at most two decimal places' });
 
 const eventFields = {
   code: z
