@@ -69,6 +69,13 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 |---|---|
 | ![Stub Wall badges](docs/screenshots/06-stub-wall-badges.jpg) | ![Stub Wall stubs](docs/screenshots/07-stub-wall-stubs.jpg) |
 
+### 👥 Three roles, a wallet and a feed that knows you
+
+- **Ticket buyers** pick what they like and dislike when they sign up. The home screen opens with **Picked for you**, and search still covers every live event.
+- **Hosts** (event owners) sign up as hosts, create as many events as they like, and manage, top up and check in **only their own**. A **Host** dashboard shows sales per event.
+- **Admins** (the site owner) get an **Admin panel** with site-wide numbers, every user (change role, delete account), every event (edit, delete) and every booking.
+- Everyone has a **demo wallet**: add money (no real payment gateway yet), see the balance in the header and on the home screen, pay for tickets from it, and get automatic refunds on cancellation or when an event is cancelled.
+
 ## Features
 
 **Everyone (signed in)**
@@ -88,7 +95,7 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 
 **Quality**
 
-- 216 automated tests (152 backend on `bun test`, 64 frontend on Vitest), about 99% / 91% line coverage
+- 280 automated tests (202 backend on `bun test`, 78 frontend on Vitest), about 99% / 87% line coverage
 - Red → green → refactor commit history
 - Responsive UI, keyboard-accessible dialogs, and a consistent `{ "error": "..." }` shape for every API error
 
@@ -201,8 +208,9 @@ Open http://localhost:5173 and either create an account or sign in with a seeded
 
 | Account | Email / password | Good for |
 | ------- | ---------------- | -------- |
-| Admin   | `admin@example.com` / `Admin@12345` (configurable in `.env`) | managing events, the Door page |
-| Demo user | `sam@example.com` / `Sam@12345` | a Stub Wall already full of past events and badges |
+| Admin   | `admin@example.com` / `Admin@12345` (configurable in `.env`) | the Admin panel, moderating any event |
+| Host    | `host@example.com` / `Host@12345` | owns the sample events: Host dashboard, Door check-in |
+| Demo user | `sam@example.com` / `Sam@12345` | $250 demo wallet, preferences, and a Stub Wall full of past events |
 
 To try **Seat Relay**: as Sam, join the line for the sold-out *Sunrise Music Festival*; then, as admin, add a few seats.
 Sam's next page load (or within 30 seconds) shows the held-seat banner.
@@ -221,8 +229,8 @@ Latest results ([full report](docs/TEST_REPORT.md)):
 
 | Suite    | Runner              | Tests      | Functions | Lines  |
 | -------- | ------------------- | ---------- | --------- | ------ |
-| Backend  | `bun test`          | 152 passed | 98.7%     | 99.1%  |
-| Frontend | Vitest (via `bun run`) | 64 passed | 85.2%  | 91.2%  |
+| Backend  | `bun test`          | 202 passed | 99.0%     | 99.0%  |
+| Frontend | Vitest (via `bun run`) | 78 passed | 82.6%  | 87.4%  |
 
 (The main uncovered frontend file is the camera scanner, which needs real camera hardware.)
 
@@ -255,8 +263,24 @@ Errors are always JSON: `{ "error": "human readable message" }`, with an optiona
 | POST   | `/api/check-in`              | admin  | `{ code }` → `{ booking, holder }`; refusals carry `details` (e.g. `checkedInAt`, `opensAt`) |
 | GET    | `/api/events/:id/attendance` | admin  | `{ bookings, checkedInBookings, ticketsBooked, ticketsCheckedIn }` |
 | GET    | `/api/me/stubs`              | user   | Stub Wall: `{ stubs, stats, badges }` |
+| GET    | `/api/me`                    | user   | Profile with `role`, `preferences` and `walletBalance` |
+| PUT    | `/api/me/preferences`        | user   | `{ likes, dislikes }` (categories) |
+| GET    | `/api/events/for-you`        | user   | Upcoming events in liked categories (or all but dislikes) |
+| GET    | `/api/wallet`                | user   | `{ balance, transactions }` |
+| POST   | `/api/wallet/top-up`         | user   | Demo top-up `{ amount }` (≤ 5000) |
+| GET    | `/api/host/events`           | host   | The host's own events with `ticketsSold`, `revenue`, `ticketsCheckedIn` |
+| GET    | `/api/admin/overview`        | admin  | Site-wide counts, revenue and wallet totals |
+| GET    | `/api/admin/users`           | admin  | Every user with role, wallet balance and activity |
+| PATCH  | `/api/admin/users/:id`       | admin  | `{ role }` (not your own) |
+| DELETE | `/api/admin/users/:id`       | admin  | Remove an account (not your own); frees their upcoming seats |
+| GET    | `/api/admin/events`          | admin  | Every event with host and sales |
+| GET    | `/api/admin/bookings`        | admin  | Every booking with buyer and event |
 
-Status codes: `400` validation or business-rule violation, `401` missing/invalid token, `403` not allowed,
+Event management routes (`POST/PUT/DELETE /api/events`, add-seats, check-in, attendance) accept hosts for
+**their own events** and admins for any event. Registration accepts `role: "owner"` to sign up as a host and
+`preferences: { likes, dislikes }`.
+
+Status codes: `400` validation or business-rule violation, `401` missing/invalid token, `402` wallet balance too low, `403` not allowed,
 `404` not found, `409` conflict (duplicate email or event code, booking already cancelled).
 
 Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, `other`.
@@ -271,6 +295,9 @@ Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, 
 - **Cancellation.** Only the booking's owner can cancel, admins included. It works only before the event starts and only once. It sets `status = cancelled`, records `cancelledAt`, and returns the tickets to the event.
 - **Seats change only through bookings and add-seats.** `PUT /api/events/:id` rejects `seatsAvailable`, so admins can't silently overwrite counts that bookings depend on.
 - **Deleting an event** removes its bookings (`ON DELETE CASCADE`). The UI warns about this before deleting.
+- **Wallet.** Balances are integer cents with a non-negative `CHECK`. Every movement is written to a ledger with the balance it left. Charging happens in the same transaction as the seat change, so a short wallet (`402`) changes nothing. Cancelling, or deleting an upcoming event, refunds in full.
+- **Ownership.** Events record their `owner_id`. Hosts may manage only their own events; admins may manage all. Deleting a host keeps their events (owner set to null). Deleting a user cancels their upcoming bookings and releases any held seats.
+- **Safe migrations.** Migrations run with foreign keys switched off (node:sqlite enables them by default) so table rebuilds can't cascade deletes, then `foreign_key_check` runs before enforcement is switched back on.
 - **Seat Relay fairness.** Freed seats go to the earliest waitlister whose party fits, are held for 30 minutes, and relay onwards on expiry or leave. Held seats are excluded from `seatsAvailable`. A user can hold one active place per event (partial unique index). Joining is refused while enough seats are publicly available.
 - **Check-in.** Codes are normalised (case, spaces, dashes, optional prefix) and validated against the code alphabet. Each ticket is admitted once, between 6h before and 12h after the start. Cancelled tickets are refused, and checked-in bookings can't be cancelled.
 - **Stub Wall.** "Attended" means a confirmed booking whose event has started. The favourite category is the most attended, with ties going to the most recent.
