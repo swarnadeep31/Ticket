@@ -11,10 +11,10 @@ import { UserRepository } from '../repositories/userRepository.js';
 import { EventRepository, type NewEvent } from '../repositories/eventRepository.js';
 import { hashPassword } from '../services/passwordHasher.js';
 
-const daysFromNow = (days: number, hourUtc: number) => {
+const daysFromNow = (days: number, hour: number) => {
   const d = new Date();
-  d.setUTCDate(d.getUTCDate() + days);
-  d.setUTCHours(hourUtc, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  d.setHours(hour, 0, 0, 0);
   return d.toISOString();
 };
 
