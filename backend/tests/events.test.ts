@@ -41,7 +41,7 @@ describe('Events API', () => {
       const res = await createEvent();
 
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ id: expect.any(Number), ...eventPayload() });
+      expect(res.body).toEqual({ id: expect.any(Number), ownerId: expect.any(Number), ...eventPayload() });
     });
 
     it('forbids regular users with 403', async () => {
