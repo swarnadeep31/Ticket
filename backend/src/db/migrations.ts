@@ -71,4 +71,21 @@ export const migrations: string[] = [
      created_at          TEXT NOT NULL
    );
    CREATE INDEX idx_wallet_transactions_user ON wallet_transactions (user_id, id);`,
+  // SQLite cannot alter a CHECK constraint, so users is rebuilt to allow the 'owner' role.
+  // Migrations run before foreign keys are enabled, so dropping the old table cascades nothing.
+  `CREATE TABLE users_new (
+     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+     name                 TEXT NOT NULL,
+     email                TEXT NOT NULL UNIQUE,
+     password_hash        TEXT NOT NULL,
+     role                 TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'owner', 'admin')),
+     created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+     wallet_balance_cents INTEGER NOT NULL DEFAULT 0 CHECK (wallet_balance_cents >= 0)
+   );
+   INSERT INTO users_new (id, name, email, password_hash, role, created_at, wallet_balance_cents)
+     SELECT id, name, email, password_hash, role, created_at, wallet_balance_cents FROM users;
+   DROP TABLE users;
+   ALTER TABLE users_new RENAME TO users;
+   ALTER TABLE events ADD COLUMN owner_id INTEGER REFERENCES users (id) ON DELETE SET NULL;
+   CREATE INDEX idx_events_owner ON events (owner_id, starts_at);`,
 ];

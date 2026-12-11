@@ -2,7 +2,8 @@ import { inTransaction, type Database } from '../db/database.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import type { Attendance, BookingRepository } from '../repositories/bookingRepository.js';
 import type { EventRepository } from '../repositories/eventRepository.js';
-import type { UserRepository } from '../repositories/userRepository.js';
+import type { Actor, UserRepository } from '../repositories/userRepository.js';
+import { assertCanManageEvent } from './permissions.js';
 import { toBookingView, type BookingView } from './bookingService.js';
 
 export const DOORS_OPEN_HOURS_BEFORE = 6;
@@ -26,10 +27,11 @@ export class CheckInService {
   ) {}
 
   /** `ticketCode` must already be in canonical form (see normalizeTicketCode). */
-  checkIn(ticketCode: string): CheckInResult {
+  checkIn(ticketCode: string, actor: Actor): CheckInResult {
     return inTransaction(this.db, () => {
       const booking = this.bookings.findByTicketCode(ticketCode);
       if (!booking) throw new NotFoundError('No ticket matches this code');
+      assertCanManageEvent(this.events.findById(booking.eventId)!, actor);
       if (booking.status === 'cancelled') throw new ValidationError('This booking was cancelled');
       if (booking.checkedInAt) {
         throw new ConflictError(`This ticket was already checked in at ${clockTime(booking.checkedInAt)}`, {
@@ -58,8 +60,10 @@ export class CheckInService {
     });
   }
 
-  attendance(eventId: number): Attendance {
-    if (!this.events.findById(eventId)) throw new NotFoundError(`Event ${eventId} not found`);
+  attendance(eventId: number, actor: Actor): Attendance {
+    const event = this.events.findById(eventId);
+    if (!event) throw new NotFoundError(`Event ${eventId} not found`);
+    assertCanManageEvent(event, actor);
     return this.bookings.attendance(eventId);
   }
 }

@@ -3,6 +3,9 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { toCents } from '../money.js';
 import type { BookingRepository } from '../repositories/bookingRepository.js';
 import type { WalletService } from './walletService.js';
+import type { Actor } from '../repositories/userRepository.js';
+import type { EventWithStats } from '../repositories/eventRepository.js';
+import { assertCanManageEvent } from './permissions.js';
 import type {
   Event,
   EventChanges,
@@ -21,10 +24,16 @@ export class EventService {
     private readonly now: () => Date,
   ) {}
 
-  create(input: NewEvent): Event {
+  /** The creating host (or admin) becomes the event's owner. */
+  create(input: NewEvent, actor: Actor): Event {
     this.assertInFuture(input.startsAt);
     this.assertCodeAvailable(input.code);
-    return this.events.create(input);
+    return this.events.create({ ...input, ownerId: actor.id });
+  }
+
+  /** A host's own events, past and upcoming, with sales. */
+  listHosted(actor: Actor): EventWithStats[] {
+    return this.events.listWithStats(actor.id);
   }
 
   listUpcoming(): Event[] {
@@ -41,17 +50,18 @@ export class EventService {
     return event;
   }
 
-  update(id: number, changes: EventChanges): Event {
-    this.getById(id);
+  update(id: number, changes: EventChanges, actor: Actor): Event {
+    assertCanManageEvent(this.getById(id), actor);
     if (changes.startsAt) this.assertInFuture(changes.startsAt);
     if (changes.code) this.assertCodeAvailable(changes.code, id);
     return this.events.update(id, changes)!;
   }
 
   /** Deletes an event; if it hasn't started, every ticket holder is refunded in full. */
-  delete(id: number): void {
+  delete(id: number, actor: Actor): void {
     inTransaction(this.db, () => {
       const event = this.getById(id);
+      assertCanManageEvent(event, actor);
       if (new Date(event.startsAt) > this.now()) {
         for (const booking of this.bookings.listConfirmedForEvent(id)) {
           this.wallet.refund(booking.userId, toCents(booking.totalPrice), `Event cancelled: ${event.name}`, booking.id);

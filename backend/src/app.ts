@@ -15,8 +15,9 @@ import { CheckInService } from './services/checkInService.js';
 import { StubWallService } from './services/stubWallService.js';
 import { WalletRepository } from './repositories/walletRepository.js';
 import { WalletService } from './services/walletService.js';
+import { ProfileService } from './services/profileService.js';
 import { authRoutes } from './routes/authRoutes.js';
-import { eventRoutes } from './routes/eventRoutes.js';
+import { eventRoutes, hostRoutes } from './routes/eventRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { checkInRoutes, eventAttendanceRoutes } from './routes/checkInRoutes.js';
@@ -81,7 +82,8 @@ export function createApp({
   app.use('/api/bookings', protectedApi, bookingRoutes(bookings));
   app.use('/api/waitlist', protectedApi, waitlistRoutes(waitlist));
   app.use('/api/check-in', requireAuth, checkInRoutes(checkIns));
-  app.use('/api/me', requireAuth, meRoutes(stubWall));
+  app.use('/api/me', requireAuth, meRoutes(stubWall, new ProfileService(users, wallet)));
+  app.use('/api/host', requireAuth, hostRoutes(events));
   app.use('/api/wallet', requireAuth, walletRoutes(wallet));
 
   app.use(notFoundHandler);

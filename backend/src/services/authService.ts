@@ -8,7 +8,7 @@ export interface AuthResult {
   token: string;
 }
 
-const toPublic = ({ passwordHash: _omit, ...user }: User): PublicUser => user;
+export const toPublic = ({ passwordHash: _omit, ...user }: User): PublicUser => user;
 
 /** Registration and login. Public sign-ups are always plain users. */
 export class AuthService {
@@ -17,7 +17,7 @@ export class AuthService {
     private readonly tokens: TokenService,
   ) {}
 
-  async register(input: { name: string; email: string; password: string }): Promise<AuthResult> {
+  async register(input: { name: string; email: string; password: string; role?: 'user' | 'owner' }): Promise<AuthResult> {
     if (this.users.findByEmail(input.email)) {
       throw new ConflictError('This email is already registered');
     }
@@ -25,7 +25,7 @@ export class AuthService {
       name: input.name,
       email: input.email,
       passwordHash: await hashPassword(input.password),
-      role: 'user',
+      role: input.role ?? 'user',
     });
     return this.authResult(user);
   }

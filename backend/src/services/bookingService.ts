@@ -5,6 +5,8 @@ import type { BookingRepository, BookingWithEvent } from '../repositories/bookin
 import type { Event, EventRepository } from '../repositories/eventRepository.js';
 import type { SeatReleaseHandler } from './waitlistService.js';
 import type { WalletService } from './walletService.js';
+import type { Actor } from '../repositories/userRepository.js';
+import { assertCanManageEvent } from './permissions.js';
 
 /** A booking as returned by the API, including whether it may still be cancelled. */
 export interface BookingView extends BookingWithEvent {
@@ -67,9 +69,9 @@ export class BookingService {
     });
   }
 
-  addSeats(eventId: number, seats: number): Event {
+  addSeats(eventId: number, seats: number, actor: Actor): Event {
     return inTransaction(this.db, () => {
-      this.requireEvent(eventId);
+      assertCanManageEvent(this.requireEvent(eventId), actor);
       this.events.adjustSeats(eventId, seats);
       this.seatRelease.allocate(eventId);
       return this.events.findById(eventId)!;

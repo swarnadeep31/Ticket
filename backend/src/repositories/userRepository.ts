@@ -1,6 +1,12 @@
 import type { Database } from '../db/database.js';
 
-export type Role = 'user' | 'admin';
+export type Role = 'user' | 'owner' | 'admin';
+
+/** Who is acting, for permission checks. */
+export interface Actor {
+  id: number;
+  role: Role;
+}
 
 export interface User {
   id: number;

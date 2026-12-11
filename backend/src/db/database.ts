@@ -14,9 +14,10 @@ export function openDatabase(filename: string): Database {
     mkdirSync(dirname(filename), { recursive: true });
   }
   const db = new DatabaseSync(filename);
-  db.exec('PRAGMA foreign_keys = ON;');
   if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
+  // Migrate with foreign keys off so table rebuilds don't cascade, then enforce them.
   migrate(db);
+  db.exec('PRAGMA foreign_keys = ON;');
   return db;
 }
 

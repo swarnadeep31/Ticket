@@ -35,6 +35,14 @@ export function authenticate(tokens: TokenService, users: UserRepository): Reque
   };
 }
 
+/** Hosts (event owners) and admins. */
+export const requireHost: RequestHandler = (req, _res, next) => {
+  if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+    throw new ForbiddenError('Only event hosts can do this');
+  }
+  next();
+};
+
 export const requireAdmin: RequestHandler = (req, _res, next) => {
   if (req.user?.role !== 'admin') throw new ForbiddenError('Admin access required');
   next();

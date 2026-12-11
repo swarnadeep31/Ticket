@@ -23,6 +23,16 @@ export interface Event {
   startsAt: string;
   ticketPrice: number;
   seatsAvailable: number;
+  /** The host who created it; null if their account was removed. */
+  ownerId: number | null;
+}
+
+/** An event with its sales, for host and admin dashboards. */
+export interface EventWithStats extends Event {
+  ticketsSold: number;
+  revenue: number;
+  ticketsCheckedIn: number;
+  ownerName: string | null;
 }
 
 export interface EventFilters {
@@ -37,8 +47,8 @@ export interface EventFilters {
   maxPrice?: number;
 }
 
-export type NewEvent = Omit<Event, 'id'>;
-export type EventChanges = Partial<Omit<Event, 'id' | 'seatsAvailable'>>;
+export type NewEvent = Omit<Event, 'id' | 'ownerId'> & { ownerId?: number | null };
+export type EventChanges = Partial<Omit<Event, 'id' | 'seatsAvailable' | 'ownerId'>>;
 
 interface EventRow {
   id: number;
@@ -49,6 +59,7 @@ interface EventRow {
   starts_at: string;
   price_cents: number;
   seats_available: number;
+  owner_id: number | null;
 }
 
 const toEvent = (row: EventRow): Event => ({
@@ -60,6 +71,7 @@ const toEvent = (row: EventRow): Event => ({
   startsAt: row.starts_at,
   ticketPrice: fromCents(row.price_cents),
   seatsAvailable: row.seats_available,
+  ownerId: row.owner_id,
 });
 
 /** Maps API field names to their columns (and value conversions) for updates. */
@@ -82,8 +94,8 @@ export class EventRepository {
   create(input: NewEvent): Event {
     const result = this.db
       .prepare(
-        `INSERT INTO events (code, name, venue, category, starts_at, price_cents, seats_available)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO events (code, name, venue, category, starts_at, price_cents, seats_available, owner_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.code,
@@ -93,6 +105,7 @@ export class EventRepository {
         input.startsAt,
         toCents(input.ticketPrice),
         input.seatsAvailable,
+        input.ownerId ?? null,
       );
     return this.findById(Number(result.lastInsertRowid))!;
   }
@@ -110,6 +123,39 @@ export class EventRepository {
       | EventRow
       | undefined;
     return row && toEvent(row);
+  }
+
+  /**
+   * Events (past and upcoming) with ticket sales from confirmed bookings,
+   * optionally limited to one host's events, in date order.
+   */
+  listWithStats(ownerId?: number): EventWithStats[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.*, u.name AS owner_name,
+                COALESCE(SUM(b.tickets), 0) AS tickets_sold,
+                COALESCE(SUM(b.total_price_cents), 0) AS revenue_cents,
+                COALESCE(SUM(CASE WHEN b.checked_in_at IS NOT NULL THEN b.tickets END), 0) AS tickets_checked_in
+         FROM events e
+         LEFT JOIN users u ON u.id = e.owner_id
+         LEFT JOIN bookings b ON b.event_id = e.id AND b.status = 'confirmed'
+         ${ownerId === undefined ? '' : 'WHERE e.owner_id = ?'}
+         GROUP BY e.id
+         ORDER BY e.starts_at, e.id`,
+      )
+      .all(...(ownerId === undefined ? [] : [ownerId])) as unknown as (EventRow & {
+      owner_name: string | null;
+      tickets_sold: number;
+      revenue_cents: number;
+      tickets_checked_in: number;
+    })[];
+    return rows.map((row) => ({
+      ...toEvent(row),
+      ownerName: row.owner_name,
+      ticketsSold: row.tickets_sold,
+      revenue: fromCents(row.revenue_cents),
+      ticketsCheckedIn: row.tickets_checked_in,
+    }));
   }
 
   listUpcoming(now: Date): Event[] {

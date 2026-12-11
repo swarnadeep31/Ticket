@@ -6,6 +6,8 @@ export const registerSchema = z.object({
   name: z.string().trim().min(1, 'is required').max(100),
   email,
   password: z.string().min(8, 'must be at least 8 characters').max(128),
+  /** 'owner' signs up as an event host; anything else (including 'admin') is a regular user. */
+  role: z.enum(['user', 'owner']).catch('user').default('user'),
 });
 
 export const loginSchema = z.object({
