@@ -25,15 +25,25 @@ export function buildTestApp(now = new Date('2030-01-01T10:00:00.000Z')): TestCo
   return { app, db, clock };
 }
 
+/** Demo credit given to helper-created accounts so booking specs can pay. */
+export const STARTING_CREDIT = 5000;
+
+const topUp = async (app: Express, token: string, amount: number) => {
+  if (amount > 0) await request(app).post('/api/wallet/top-up').set('Authorization', `Bearer ${token}`).send({ amount });
+};
+
 export async function registerAndLogin(
   app: Express,
-  user = { name: 'Alice', email: 'alice@example.com', password: 'Password1!' },
+  user: Record<string, unknown> = { name: 'Alice', email: 'alice@example.com', password: 'Password1!' },
+  { credit = STARTING_CREDIT }: { credit?: number } = {},
 ): Promise<string> {
   await request(app).post('/api/auth/register').send(user);
   const res = await request(app)
     .post('/api/auth/login')
     .send({ email: user.email, password: user.password });
-  return res.body.token as string;
+  const token = res.body.token as string;
+  await topUp(app, token, credit);
+  return token;
 }
 
 export async function createAdminAndLogin(ctx: TestContext): Promise<string> {
@@ -47,5 +57,7 @@ export async function createAdminAndLogin(ctx: TestContext): Promise<string> {
   const res = await request(ctx.app)
     .post('/api/auth/login')
     .send({ email: 'admin@example.com', password: 'AdminPass1!' });
-  return res.body.token as string;
+  const token = res.body.token as string;
+  await topUp(ctx.app, token, STARTING_CREDIT);
+  return token;
 }
