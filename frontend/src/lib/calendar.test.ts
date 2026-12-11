@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { buildIcs } from './calendar';
+import { describe, it, expect, vi } from 'vitest';
+import { buildIcs, downloadIcs } from './calendar';
 
 describe('buildIcs', () => {
   const ics = buildIcs({
@@ -24,5 +24,21 @@ describe('buildIcs', () => {
   it('escapes commas, semicolons and newlines as RFC 5545 requires', () => {
     expect(ics).toContain('SUMMARY:Rock Night\\, live\; loud\r\n');
     expect(ics).toContain('DESCRIPTION:Ticket STB-7KQ2-M9XD\\n2 tickets\r\n');
+  });
+});
+
+describe('downloadIcs', () => {
+  it('downloads the calendar file through a temporary link', () => {
+    const createObjectURL = vi.fn(() => 'blob:ics');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    downloadIcs('rock.ics', 'BEGIN:VCALENDAR');
+
+    expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+    expect(click).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:ics');
+    expect(document.querySelector('a[download]')).toBeNull();
   });
 });
