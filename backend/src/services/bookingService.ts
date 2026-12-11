@@ -3,11 +3,19 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { toCents } from '../money.js';
 import type { BookingRepository, BookingWithEvent } from '../repositories/bookingRepository.js';
 import type { Event, EventRepository } from '../repositories/eventRepository.js';
+import type { SeatReleaseHandler } from './waitlistService.js';
 
 /** A booking as returned by the API, including whether it may still be cancelled. */
 export interface BookingView extends BookingWithEvent {
   cancellable: boolean;
 }
+
+const hasStarted = (startsAt: string, now: Date) => new Date(startsAt) <= now;
+
+export const toBookingView = (booking: BookingWithEvent, now: Date): BookingView => ({
+  ...booking,
+  cancellable: booking.status === 'confirmed' && !hasStarted(booking.event.startsAt, now),
+});
 
 /**
  * Booking rules. Seat changes and booking writes happen in one transaction,
@@ -19,6 +27,8 @@ export class BookingService {
     private readonly events: EventRepository,
     private readonly bookings: BookingRepository,
     private readonly now: () => Date,
+    /** Notified whenever seats are freed, so the waitlist gets first refusal. */
+    private readonly seatRelease: SeatReleaseHandler = { allocate: () => {} },
   ) {}
 
   book(userId: number, eventId: number, tickets: number): BookingView {
@@ -52,9 +62,12 @@ export class BookingService {
   }
 
   addSeats(eventId: number, seats: number): Event {
-    this.requireEvent(eventId);
-    this.events.adjustSeats(eventId, seats);
-    return this.events.findById(eventId)!;
+    return inTransaction(this.db, () => {
+      this.requireEvent(eventId);
+      this.events.adjustSeats(eventId, seats);
+      this.seatRelease.allocate(eventId);
+      return this.events.findById(eventId)!;
+    });
   }
 
   listForUser(userId: number): BookingView[] {
@@ -77,6 +90,7 @@ export class BookingService {
 
       this.bookings.markCancelled(bookingId, this.now().toISOString());
       this.events.adjustSeats(booking.eventId, booking.tickets);
+      this.seatRelease.allocate(booking.eventId);
       return this.toView(this.bookings.findById(bookingId)!);
     });
   }
@@ -88,13 +102,10 @@ export class BookingService {
   }
 
   private hasStarted(startsAt: string): boolean {
-    return new Date(startsAt) <= this.now();
+    return hasStarted(startsAt, this.now());
   }
 
   private toView(booking: BookingWithEvent): BookingView {
-    return {
-      ...booking,
-      cancellable: booking.status === 'confirmed' && !this.hasStarted(booking.event.startsAt),
-    };
+    return toBookingView(booking, this.now());
   }
 }

@@ -9,9 +9,12 @@ import { EventRepository } from './repositories/eventRepository.js';
 import { EventService } from './services/eventService.js';
 import { BookingRepository } from './repositories/bookingRepository.js';
 import { BookingService } from './services/bookingService.js';
+import { WaitlistRepository } from './repositories/waitlistRepository.js';
+import { WaitlistService } from './services/waitlistService.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
+import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -38,8 +41,16 @@ export function createApp({
   const auth = new AuthService(users, tokens);
   const eventRepository = new EventRepository(db);
   const events = new EventService(eventRepository, now);
-  const bookings = new BookingService(db, eventRepository, new BookingRepository(db), now);
+  const bookingRepository = new BookingRepository(db);
+  const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), bookingRepository, now);
+  const bookings = new BookingService(db, eventRepository, bookingRepository, now, waitlist);
   const requireAuth = authenticate(tokens, users);
+  // Lazily expire overdue seat holds before anything reads or changes seats.
+  const sweepHolds: express.RequestHandler = (_req, _res, next) => {
+    waitlist.sweepExpired();
+    next();
+  };
+  const protectedApi = [requireAuth, sweepHolds];
 
   const app = express();
   app.use(cors(corsOrigin ? { origin: corsOrigin } : undefined));
@@ -49,8 +60,15 @@ export function createApp({
     res.json({ status: 'ok' });
   });
   app.use('/api/auth', authRoutes(auth));
-  app.use('/api/events', requireAuth, eventRoutes(events), eventBookingRoutes(bookings));
-  app.use('/api/bookings', requireAuth, bookingRoutes(bookings));
+  app.use(
+    '/api/events',
+    protectedApi,
+    eventRoutes(events),
+    eventBookingRoutes(bookings),
+    eventWaitlistRoutes(waitlist),
+  );
+  app.use('/api/bookings', protectedApi, bookingRoutes(bookings));
+  app.use('/api/waitlist', protectedApi, waitlistRoutes(waitlist));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

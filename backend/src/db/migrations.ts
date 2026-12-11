@@ -36,4 +36,20 @@ export const migrations: string[] = [
    );
    CREATE INDEX idx_bookings_user ON bookings (user_id, booked_at);
    CREATE INDEX idx_bookings_event ON bookings (event_id);`,
+  `CREATE TABLE waitlist_entries (
+     id               INTEGER PRIMARY KEY AUTOINCREMENT,
+     user_id          INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     event_id         INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+     tickets          INTEGER NOT NULL CHECK (tickets >= 1),
+     status           TEXT NOT NULL DEFAULT 'waiting'
+                      CHECK (status IN ('waiting', 'offered', 'claimed', 'expired', 'left')),
+     joined_at        TEXT NOT NULL,
+     offered_at       TEXT,
+     offer_expires_at TEXT,
+     booking_id       INTEGER REFERENCES bookings (id) ON DELETE SET NULL
+   );
+   -- A user can hold at most one active place in each event's line.
+   CREATE UNIQUE INDEX idx_waitlist_active ON waitlist_entries (user_id, event_id)
+     WHERE status IN ('waiting', 'offered');
+   CREATE INDEX idx_waitlist_queue ON waitlist_entries (event_id, status, joined_at);`,
 ];
