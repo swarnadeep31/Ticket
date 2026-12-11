@@ -9,3 +9,4 @@ coverage/
 backend/data/
 .DS_Store
 .vite/
+.claude/

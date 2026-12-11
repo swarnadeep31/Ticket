@@ -1,0 +1,17 @@
+import type { ReactNode } from 'react';
+import { Navigate, useLocation } from 'react-router';
+import { useAuth } from '../auth/AuthContext';
+
+/** Redirects to /login (remembering where the user was going) when signed out. */
+export function RequireAuth({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return children;
+}
+
+/** Keeps signed-in users away from the login and register pages. */
+export function GuestOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return user ? <Navigate to="/" replace /> : children;
+}

@@ -25,31 +25,24 @@
   }
 }
 
-@layer components {
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
-      disabled:cursor-not-allowed disabled:opacity-45;
-  }
-  .btn-primary {
-    @apply btn bg-ink text-paper hover:bg-coral enabled:active:scale-[0.98];
-  }
-  .btn-accent {
-    @apply btn bg-coral text-white hover:bg-coral-deep enabled:active:scale-[0.98];
-  }
-  .btn-ghost {
-    @apply btn border border-ink/15 bg-white/60 hover:border-ink/40;
-  }
-  .field {
-    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60
-      focus:border-ink focus:outline-none;
-  }
-  .label {
-    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-soft;
-  }
-  /* Perforated tear line used on ticket-style cards. */
-  .perforation {
-    background-image: radial-gradient(circle, var(--color-paper) 4px, transparent 4.5px);
-    background-size: 100% 14px;
-    background-repeat: repeat-y;
-  }
+/* Reusable component styles, declared as utilities so they can compose with @apply. */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-45;
+}
+@utility btn-primary {
+  @apply btn bg-ink text-paper hover:enabled:bg-coral active:enabled:scale-[0.98];
+}
+@utility btn-accent {
+  @apply btn bg-coral text-white hover:enabled:bg-coral-deep active:enabled:scale-[0.98];
+}
+@utility btn-ghost {
+  @apply btn border border-ink/15 bg-white/60 hover:enabled:border-ink/40;
+}
+@utility field {
+  @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60
+    focus:border-ink focus:outline-none;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-soft;
 }
