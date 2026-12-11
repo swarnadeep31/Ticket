@@ -6,6 +6,8 @@ export class AppError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** Optional machine-readable context (e.g. timestamps) returned as `details`. */
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = new.target.name;
@@ -13,8 +15,8 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message: string) {
-    super(message, 400);
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 400, details);
   }
 }
 
@@ -37,7 +39,7 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string) {
-    super(message, 409);
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 409, details);
   }
 }

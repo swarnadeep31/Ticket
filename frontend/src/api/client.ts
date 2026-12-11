@@ -4,11 +4,14 @@ const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Machine-readable context the server attached to the error, if any. */
+  readonly details?: Record<string, unknown>;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, details?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -46,7 +49,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, token 
 
   if (!response.ok) {
     if (response.status === 401 && token) onUnauthorized?.();
-    throw new ApiError(response.status, data?.error ?? `Request failed (${response.status})`);
+    throw new ApiError(response.status, data?.error ?? `Request failed (${response.status})`, data?.details);
   }
   return data as T;
 }

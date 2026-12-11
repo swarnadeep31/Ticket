@@ -5,10 +5,10 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   res.status(404).json({ error: 'Route not found' });
 };
 
-/** Converts thrown errors into JSON responses of the shape `{ error: string }`. */
+/** Converts thrown errors into JSON responses of the shape `{ error: string, details?: object }`. */
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: err.message });
+    res.status(err.status).json(err.details ? { error: err.message, details: err.details } : { error: err.message });
     return;
   }
   if (err?.type === 'entity.parse.failed') {

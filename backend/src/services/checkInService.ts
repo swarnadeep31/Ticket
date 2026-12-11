@@ -32,14 +32,18 @@ export class CheckInService {
       if (!booking) throw new NotFoundError('No ticket matches this code');
       if (booking.status === 'cancelled') throw new ValidationError('This booking was cancelled');
       if (booking.checkedInAt) {
-        throw new ConflictError(`This ticket was already checked in at ${clockTime(booking.checkedInAt)}`);
+        throw new ConflictError(`This ticket was already checked in at ${clockTime(booking.checkedInAt)}`, {
+          checkedInAt: booking.checkedInAt,
+        });
       }
 
       const start = new Date(booking.event.startsAt).getTime();
       const now = this.now();
       const opensAt = new Date(start - DOORS_OPEN_HOURS_BEFORE * HOUR_MS);
       if (now < opensAt) {
-        throw new ValidationError(`Check-in opens at ${opensAt.toISOString()}`);
+        throw new ValidationError(`Check-in opens ${DOORS_OPEN_HOURS_BEFORE} hours before the event starts`, {
+          opensAt: opensAt.toISOString(),
+        });
       }
       if (now.getTime() > start + CHECK_IN_CLOSES_HOURS_AFTER * HOUR_MS) {
         throw new ValidationError('Check-in has closed for this event');

@@ -31,7 +31,7 @@ describe('apiRequest', () => {
   it('exposes structured error details when the server sends them', async () => {
     mockFetch({ 'POST /api/check-in': () => ({ status: 409, body: { error: 'Nope', details: { checkedInAt: 'x' } } }) });
 
-    const error = await apiRequest('/api/check-in', { method: 'POST', body: {} }).catch((e) => e);
+    const error = (await apiRequest('/api/check-in', { method: 'POST', body: {} }).catch((e) => e)) as ApiError;
 
     expect(error.details).toEqual({ checkedInAt: 'x' });
   });

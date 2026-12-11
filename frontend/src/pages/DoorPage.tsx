@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { doorApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
 import type { Attendance, CheckInResult } from '../api/types';
 import { CameraScanner, cameraScanningSupported } from '../components/CameraScanner';
 import { pluralize } from '../lib/format';
@@ -11,6 +12,18 @@ interface ScanLogEntry {
   ok: boolean;
   message: string;
   at: Date;
+}
+
+const localTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** Turns a refusal into words for door staff, using their local time where the API gives a timestamp. */
+function refusalMessage(err: unknown): string {
+  const details = err instanceof ApiError ? err.details : undefined;
+  if (typeof details?.checkedInAt === 'string') return `Already checked in at ${localTime(details.checkedInAt)}`;
+  if (typeof details?.opensAt === 'string') {
+    return `Too early: check-in opens ${new Date(details.opensAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  }
+  return (err as Error).message;
 }
 
 type Outcome = { kind: 'admitted'; result: CheckInResult } | { kind: 'refused'; message: string } | null;
@@ -41,7 +54,7 @@ export function DoorPage() {
         const stats = await doorApi.attendance(token, result.booking.eventId).catch(() => null);
         if (stats) setAttendance({ ...stats, eventName: result.booking.event.name });
       } catch (err) {
-        const message = (err as Error).message;
+        const message = refusalMessage(err);
         setOutcome({ kind: 'refused', message });
         record({ code: typed.toUpperCase(), ok: false, message });
       } finally {
