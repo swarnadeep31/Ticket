@@ -59,3 +59,39 @@ export const idParamSchema = z.coerce
   .number('must be a number')
   .int('must be a whole number')
   .positive('must be positive');
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Date filter accepting either a date (YYYY-MM-DD, interpreted in UTC) or a full date-time.
+ * A bare `to` date covers the whole day, so ranges are inclusive.
+ */
+const dateBound = (edge: 'start' | 'end') =>
+  z
+    .string()
+    .refine((v) => !Number.isNaN(Date.parse(v)), { message: 'must be a valid date' })
+    .transform((v) => {
+      if (!DATE_ONLY.test(v)) return new Date(v).toISOString();
+      return edge === 'start' ? `${v}T00:00:00.000Z` : `${v}T23:59:59.999Z`;
+    });
+
+const optionalText = z.string().trim().max(150).optional();
+
+export const searchEventsSchema = z
+  .object({
+    name: optionalText,
+    venue: optionalText,
+    category: eventFields.category.optional(),
+    from: dateBound('start').optional(),
+    to: dateBound('end').optional(),
+    minPrice: z.coerce.number('must be a number').nonnegative('must not be negative').optional(),
+    maxPrice: z.coerce.number('must be a number').nonnegative('must not be negative').optional(),
+  })
+  .refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
+    message: 'minPrice must not be greater than maxPrice',
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    message: 'from must not be after to',
+  });
+
+export type EventSearchQuery = z.infer<typeof searchEventsSchema>;

@@ -2,6 +2,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import type {
   Event,
   EventChanges,
+  EventFilters,
   EventRepository,
   NewEvent,
 } from '../repositories/eventRepository.js';
@@ -21,6 +22,10 @@ export class EventService {
 
   listUpcoming(): Event[] {
     return this.events.listUpcoming(this.now());
+  }
+
+  search(filters: EventFilters): Event[] {
+    return this.events.searchUpcoming(this.now(), filters);
   }
 
   getById(id: number): Event {

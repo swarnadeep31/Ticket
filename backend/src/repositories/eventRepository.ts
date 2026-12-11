@@ -25,6 +25,18 @@ export interface Event {
   seatsAvailable: number;
 }
 
+export interface EventFilters {
+  name?: string;
+  venue?: string;
+  category?: EventCategory;
+  /** Inclusive ISO lower bound for `startsAt`. */
+  from?: string;
+  /** Inclusive ISO upper bound for `startsAt`. */
+  to?: string;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
 export type NewEvent = Omit<Event, 'id'>;
 export type EventChanges = Partial<Omit<Event, 'id' | 'seatsAvailable'>>;
 
@@ -59,6 +71,9 @@ const COLUMNS: Record<keyof EventChanges, [column: string, convert: (v: never) =
   startsAt: ['starts_at', (v: string) => v],
   ticketPrice: ['price_cents', (v: number) => toCents(v)],
 };
+
+/** Escapes LIKE wildcards so user input is matched literally. */
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** Persistence for events. */
 export class EventRepository {
@@ -98,9 +113,29 @@ export class EventRepository {
   }
 
   listUpcoming(now: Date): Event[] {
+    return this.searchUpcoming(now, {});
+  }
+
+  /** Upcoming events matching every supplied filter, soonest first. */
+  searchUpcoming(now: Date, filters: EventFilters): Event[] {
+    const where = ['starts_at > ?'];
+    const params: (string | number)[] = [now.toISOString()];
+    const add = (clause: string, value: string | number) => {
+      where.push(clause);
+      params.push(value);
+    };
+
+    if (filters.name) add("name LIKE ? ESCAPE '\\'", `%${escapeLike(filters.name)}%`);
+    if (filters.venue) add("venue LIKE ? ESCAPE '\\'", `%${escapeLike(filters.venue)}%`);
+    if (filters.category) add('category = ?', filters.category);
+    if (filters.from) add('starts_at >= ?', filters.from);
+    if (filters.to) add('starts_at <= ?', filters.to);
+    if (filters.minPrice !== undefined) add('price_cents >= ?', toCents(filters.minPrice));
+    if (filters.maxPrice !== undefined) add('price_cents <= ?', toCents(filters.maxPrice));
+
     const rows = this.db
-      .prepare('SELECT * FROM events WHERE starts_at > ? ORDER BY starts_at, id')
-      .all(now.toISOString()) as unknown as EventRow[];
+      .prepare(`SELECT * FROM events WHERE ${where.join(' AND ')} ORDER BY starts_at, id`)
+      .all(...params) as unknown as EventRow[];
     return rows.map(toEvent);
   }
 
