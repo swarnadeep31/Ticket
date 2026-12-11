@@ -1,7 +1,8 @@
 /**
- * Creates the admin account from ADMIN_EMAIL / ADMIN_PASSWORD, a handful of
- * sample events if there are none yet, and a demo user (sam@example.com /
- * Sam@12345) with a history of past events so the Stub Wall has content.
+ * Creates the admin account from ADMIN_EMAIL / ADMIN_PASSWORD, a demo host
+ * (host@example.com / Host@12345) who owns a handful of sample events, and a
+ * demo user (sam@example.com / Sam@12345) with preferences, wallet credit and
+ * a history of past events so the Stub Wall has content.
  *
  *   npm run seed
  */
@@ -11,6 +12,7 @@ import { UserRepository } from '../repositories/userRepository.js';
 import { EventRepository, type NewEvent } from '../repositories/eventRepository.js';
 import { BookingRepository } from '../repositories/bookingRepository.js';
 import { hashPassword } from '../services/passwordHasher.js';
+import { WalletRepository } from '../repositories/walletRepository.js';
 
 const daysFromNow = (days: number, hour: number) => {
   const d = new Date();
@@ -40,7 +42,20 @@ const DEMO_HISTORY: [NewEvent, number, number, boolean][] = [
 async function seedDemoUser(db: ReturnType<typeof openDatabase>, users: UserRepository, events: EventRepository) {
   const email = 'sam@example.com';
   if (users.findByEmail(email)) return;
-  const sam = users.create({ name: 'Sam Rivera', email, passwordHash: await hashPassword('Sam@12345'), role: 'user' });
+  const sam = users.create({
+    name: 'Sam Rivera',
+    email,
+    passwordHash: await hashPassword('Sam@12345'),
+    role: 'user',
+    preferences: { likes: ['concert', 'comedy', 'festival'], dislikes: ['conference'] },
+  });
+  new WalletRepository(db).apply({
+    userId: sam.id,
+    type: 'top_up',
+    amountCents: 250_00,
+    description: 'Demo top-up',
+    createdAt: new Date().toISOString(),
+  });
   const bookings = new BookingRepository(db);
   for (const [event, tickets, daysAhead, scanned] of DEMO_HISTORY) {
     const created = events.findByCode(event.code) ?? events.create(event);
@@ -72,9 +87,14 @@ async function seed() {
     console.log(`Created admin ${email}`);
   }
 
+  const hostEmail = 'host@example.com';
+  const host =
+    users.findByEmail(hostEmail) ??
+    users.create({ name: 'Harbour Live', email: hostEmail, passwordHash: await hashPassword('Host@12345'), role: 'owner' });
+
   if (events.listUpcoming(new Date(0)).length === 0) {
-    SAMPLE_EVENTS.forEach((e) => events.create(e));
-    console.log(`Inserted ${SAMPLE_EVENTS.length} sample events`);
+    SAMPLE_EVENTS.forEach((e) => events.create({ ...e, ownerId: host.id }));
+    console.log(`Inserted ${SAMPLE_EVENTS.length} sample events hosted by ${hostEmail}`);
   }
   await seedDemoUser(db, users, events);
   db.close();
