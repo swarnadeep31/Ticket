@@ -1,0 +1,19 @@
+{
+  "name": "stubs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Event ticket booking system: Express + SQLite API and React SPA, run with Bun.",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "bun --filter '*' dev",
+    "seed": "bun run --cwd backend seed",
+    "test": "bun run --cwd backend test && bun run --cwd frontend test",
+    "test:report": "bash scripts/test-report.sh",
+    "build": "bun run --cwd frontend build",
+    "typecheck": "bun run --cwd backend typecheck && bun run --cwd frontend typecheck"
+  }
+}

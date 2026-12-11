@@ -8,9 +8,12 @@ export interface AuthenticatedUser {
   role: Role;
 }
 
-declare module 'express-serve-static-core' {
-  interface Request {
-    user?: AuthenticatedUser;
+// Express merges the global Express.Request into its Request type.
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AuthenticatedUser;
+    }
   }
 }
 

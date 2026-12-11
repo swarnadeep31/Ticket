@@ -5,7 +5,6 @@
  *
  *   npm run seed
  */
-import 'dotenv/config';
 import { loadConfig } from '../config.js';
 import { openDatabase } from '../db/database.js';
 import { UserRepository } from '../repositories/userRepository.js';

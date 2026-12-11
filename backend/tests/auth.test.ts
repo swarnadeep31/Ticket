@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'bun:test';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { buildTestApp, TEST_JWT_SECRET, type TestContext } from './helpers/testApp.js';

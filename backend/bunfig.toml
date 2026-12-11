@@ -1,0 +1,5 @@
+# Bun's built-in test runner settings (`bun test`).
+[test]
+coverageSkipTestFiles = true
+coverageReporter = ["text", "lcov"]
+coverageDir = "coverage"

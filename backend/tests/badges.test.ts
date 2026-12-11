@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { evaluateBadges, type AttendedStub } from '../src/services/badges.js';
 
 const stub = (overrides: Partial<AttendedStub> = {}): AttendedStub => ({

@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db/database.js';

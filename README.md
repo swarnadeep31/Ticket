@@ -88,7 +88,7 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 
 **Quality**
 
-- 216 automated tests (152 backend, 64 frontend), about 98% / 91% line coverage
+- 216 automated tests (152 backend on `bun test`, 64 frontend on Vitest), about 99% / 91% line coverage
 - Red → green → refactor commit history
 - Responsive UI, keyboard-accessible dialogs, and a consistent `{ "error": "..." }` shape for every API error
 
@@ -96,12 +96,13 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 
 | Layer    | Choice                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------- |
-| Backend  | Node.js 22.13+ / 24, TypeScript, Express 5                                               |
-| Database | SQLite through Node's built-in `node:sqlite` driver: a real file database, no native build step |
-| Auth     | JSON Web Tokens (`jsonwebtoken`), `bcryptjs`                                             |
+| Runtime & tooling | **Bun** 1.2+: package manager (workspaces), script runner, backend runtime and backend test runner |
+| Backend  | TypeScript run directly by Bun, Express 5                                                |
+| Database | SQLite through the `node:sqlite` driver (built into Bun and Node): a real file database, no native build step |
+| Auth     | JSON Web Tokens (`jsonwebtoken`), bcrypt via Bun's native `Bun.password`                 |
 | Validation | `zod`                                                                                  |
 | Frontend | React 19, React Router, Tailwind CSS v4, Vite                                            |
-| Tests    | Vitest, Supertest (API), Testing Library + jsdom (UI), V8 coverage                       |
+| Tests    | `bun test` + Supertest (API); Vitest + Testing Library + jsdom (UI)                      |
 
 ## Project structure
 
@@ -147,17 +148,26 @@ injected through `createApp()`, so tests can build a fresh app with a throw-away
 
 ### Prerequisites
 
-- **Node.js 22.13 or newer** (developed on Node 24). The built-in `node:sqlite` module is required.
-- npm
+- **[Bun](https://bun.sh) 1.2 or newer** (developed on Bun 1.4): `curl -fsSL https://bun.sh/install | bash`
+- **Node.js 20+** is only needed to run the frontend test suite. Vitest's jsdom environment doesn't run on Bun's runtime yet, so `bun run test` in `frontend/` launches Vitest on Node.
 
-### 1. Backend
+The repo is a Bun workspace (`backend/` and `frontend/`), so everything can be driven from the root.
+
+### Quick start
 
 ```bash
-cd backend
-npm install
-cp .env.example .env          # then set JWT_SECRET to a long random string
-npm run seed                  # creates the admin user and sample events
-npm run dev                   # http://localhost:4000
+bun install                   # installs both apps (one bun.lock at the root)
+bun run seed                  # creates the admin, sample events and a demo user
+bun run dev                   # API on http://localhost:4000 + web app on http://localhost:5173
+```
+
+### Configuration
+
+The backend runs without any configuration in development. For anything else, copy the example env file
+(Bun loads `.env` automatically):
+
+```bash
+cp backend/.env.example backend/.env   # then set JWT_SECRET to a long random string
 ```
 
 Environment variables (`backend/.env`):
@@ -169,25 +179,23 @@ Environment variables (`backend/.env`):
 | `JWT_SECRET`     | dev-only fallback       | Token signing secret (**required in production**) |
 | `JWT_EXPIRES_IN` | `1d`                    | Token lifetime                                  |
 | `CORS_ORIGIN`    | allow all               | Allowed browser origin, e.g. `http://localhost:5173` |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created by `npm run seed` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@example.com` / `Admin@12345` | Admin account created by `bun run seed` |
 
 > Public registration always creates a normal user. Admin accounts come only from the seed script
 > (or by updating `users.role` in the database).
 
-### 2. Frontend
-
-In a second terminal:
+### Running the apps separately
 
 ```bash
-cd frontend
-npm install
-npm run dev                   # http://localhost:5173
+cd backend  && bun run dev    # API with hot reload (bun --watch)
+cd frontend && bun run dev    # Vite dev server on Bun
 ```
 
 In development, Vite proxies `/api` to `http://localhost:4000`, so no extra configuration is needed.
-For a production build pointing at a deployed API, set `VITE_API_URL` (see `frontend/.env.example`) and run `npm run build`.
+For a production build pointing at a deployed API, set `VITE_API_URL` (see `frontend/.env.example`) and run `bun run build`.
+The API needs no build step in production: `bun run start` in `backend/` runs the TypeScript directly.
 
-### 3. Log in
+### Log in
 
 Open http://localhost:5173 and either create an account or sign in with a seeded account:
 
@@ -202,18 +210,19 @@ Sam's next page load (or within 30 seconds) shows the held-seat banner.
 ## Running the tests
 
 ```bash
-cd backend  && npm test                # API specs
-cd frontend && npm test                # UI specs
-npm run test:coverage                  # in either folder, with a coverage table + HTML report in coverage/
-./scripts/test-report.sh               # from the repo root: regenerates docs/TEST_REPORT.md
+bun run test                           # from the root: API specs, then UI specs
+cd backend  && bun test                # API specs only (Bun's built-in runner)
+cd frontend && bun run test            # UI specs only (Vitest on Node)
+bun run test:coverage                  # in either folder, with a coverage report in coverage/
+bun run test:report                    # from the root: regenerates docs/TEST_REPORT.md
 ```
 
 Latest results ([full report](docs/TEST_REPORT.md)):
 
-| Suite    | Tests      | Statements | Branches | Functions | Lines  |
-| -------- | ---------- | ---------- | -------- | --------- | ------ |
-| Backend  | 152 passed | 97.4%      | 93.6%    | 97.6%     | 97.8%  |
-| Frontend | 64 passed  | 88.9%      | 86.5%    | 85.2%     | 91.2%  |
+| Suite    | Runner              | Tests      | Functions | Lines  |
+| -------- | ------------------- | ---------- | --------- | ------ |
+| Backend  | `bun test`          | 152 passed | 98.7%     | 99.1%  |
+| Frontend | Vitest (via `bun run`) | 64 passed | 85.2%  | 91.2%  |
 
 (The main uncovered frontend file is the camera scanner, which needs real camera hardware.)
 
