@@ -1,10 +1,5 @@
 import { inTransaction, type Database } from '../db/database.js';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '../errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors.js';
 import { toCents } from '../money.js';
 import type { BookingRepository, BookingWithEvent } from '../repositories/bookingRepository.js';
 import type { Event, EventRepository } from '../repositories/eventRepository.js';
@@ -29,7 +24,9 @@ export class BookingService {
   book(userId: number, eventId: number, tickets: number): BookingView {
     return inTransaction(this.db, () => {
       const event = this.requireEvent(eventId);
-      this.assertNotStarted(event, 'This event has already started and can no longer be booked');
+      if (this.hasStarted(event.startsAt)) {
+        throw new ValidationError('This event has already started and can no longer be booked');
+      }
 
       if (event.seatsAvailable === 0) {
         throw new ValidationError('This event is sold out');
@@ -74,7 +71,7 @@ export class BookingService {
       if (booking.status === 'cancelled') {
         throw new ConflictError('This booking is already cancelled');
       }
-      if (new Date(booking.event.startsAt) <= this.now()) {
+      if (this.hasStarted(booking.event.startsAt)) {
         throw new ValidationError('This event has already started; the booking can no longer be cancelled');
       }
 
@@ -90,14 +87,14 @@ export class BookingService {
     return event;
   }
 
-  private assertNotStarted(event: Event, message: string): void {
-    if (new Date(event.startsAt) <= this.now()) throw new ValidationError(message);
+  private hasStarted(startsAt: string): boolean {
+    return new Date(startsAt) <= this.now();
   }
 
   private toView(booking: BookingWithEvent): BookingView {
     return {
       ...booking,
-      cancellable: booking.status === 'confirmed' && new Date(booking.event.startsAt) > this.now(),
+      cancellable: booking.status === 'confirmed' && !this.hasStarted(booking.event.startsAt),
     };
   }
 }
