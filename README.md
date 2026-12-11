@@ -4,12 +4,17 @@ A full-stack event ticketing app built test-first for the **TDD Kata: Event Tick
 People can register, browse and search upcoming events, book tickets, and cancel bookings.
 Admins can create, edit and delete events and release extra seats.
 
+On top of the kata requirements, **stubs** is built around the idea of the ticket stub: a fair
+waitlist for sold-out shows, real digital tickets checked in at the door, and a wall of the stubs
+you've collected. See [What makes stubs different](#what-makes-stubs-different).
+
 ![Events dashboard](docs/screenshots/01-dashboard-admin.jpg)
 
 ---
 
 ## Contents
 
+- [What makes stubs different](#what-makes-stubs-different)
 - [Features](#features)
 - [Tech stack](#tech-stack)
 - [Project structure](#project-structure)
@@ -22,6 +27,48 @@ Admins can create, edit and delete events and release extra seats.
 
 ---
 
+## What makes stubs different
+
+### 🔁 Seat Relay: a fair waitlist for sold-out events
+
+When an event is sold out, or can't fit your whole party, you **join the line** with the number of seats you need.
+When seats come back (someone cancels, or an admin adds more), they don't go to whoever refreshes
+fastest. Instead:
+
+1. They're offered to the **earliest person in line whose party fits** ("first fit").
+2. They're **held for 30 minutes** and removed from the public count, so nobody can grab them.
+3. A banner with a live countdown appears on every page for that person: **Claim seats** turns the hold into a normal booking.
+4. If the holder doesn't claim, or leaves the line, the seats **relay to the next person**. They only go public when nobody waiting can use them.
+
+Expiry is lazy: overdue holds are swept before each request that touches seats, so no background job or cron is needed.
+
+![Seat offer banner](docs/screenshots/09-seat-relay-offer.jpg)
+
+### 🎟️ Digital stubs and Door check-in
+
+Every booking gets an unambiguous ticket code such as `STB-7KQ2-M9XD` (no 0/O or 1/I) and a **QR code**,
+plus **Add to calendar** (.ics). Admins get a **Door** page:
+
+- type the code (any case, spaces or dashes) or **scan the QR with the camera** (where the browser supports `BarcodeDetector`)
+- big green **Admit N** or red **Do not admit** result, plus a live "X of Y tickets admitted" meter and a scan log
+- each ticket is admitted **once**; cancelled tickets are refused; check-in opens 6h before the show and closes 12h after it
+- a ticket that has been scanned can no longer be cancelled
+
+| | |
+|---|---|
+| ![Digital ticket](docs/screenshots/10-digital-ticket.jpg) | ![Door check-in](docs/screenshots/11-door-admitted.jpg) |
+
+### 🧱 Stub Wall
+
+Events you actually went to become collectible **stubs** pinned to your wall, stamped **Scanned** if you were
+checked in. Alongside them: lifetime stats (events, tickets, spend, venues, favourite kind of event) and
+**badges with progress bars**: Opening Night, Regular, Genre Hopper, Venue Hopper, Bring the Crew,
+Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, so adding one is a few lines.
+
+| | |
+|---|---|
+| ![Stub Wall badges](docs/screenshots/06-stub-wall-badges.jpg) | ![Stub Wall stubs](docs/screenshots/07-stub-wall-stubs.jpg) |
+
 ## Features
 
 **Everyone (signed in)**
@@ -31,15 +78,17 @@ Admins can create, edit and delete events and release extra seats.
 - Search by name and filter by category, venue, date range and price range (combinable)
 - Book tickets with a ticket-count picker bounded by the seats left. The **Book** button is disabled when an event is sold out or has started
 - **My bookings**: every booking with its status, and a **Cancel** button only where cancellation is still allowed
+- **Seat Relay** waitlist, **digital tickets** with QR and calendar export, and the **Stub Wall** (see above)
 
 **Admins**
 
 - Create, edit and delete events
-- Add seats to an event, which also reopens a sold-out event
+- Add seats to an event; freed seats go to the Seat Relay line first
+- **Door** check-in page with live attendance
 
 **Quality**
 
-- 130 automated tests (95 backend, 35 frontend), about 96% / 94% line coverage
+- 216 automated tests (152 backend, 64 frontend), about 98% / 91% line coverage
 - Red → green → refactor commit history
 - Responsive UI, keyboard-accessible dialogs, and a consistent `{ "error": "..." }` shape for every API error
 
@@ -67,7 +116,8 @@ Admins can create, edit and delete events and release extra seats.
 │   │   ├── money.ts             # decimal ↔ integer-cents helpers
 │   │   ├── db/                  # SQLite connection, migrations, transactions
 │   │   ├── repositories/        # SQL persistence (users, events, bookings)
-│   │   ├── services/            # business rules (auth, events, bookings, tokens)
+│   │   ├── services/            # business rules (auth, events, bookings, waitlist,
+│   │   │                        #   check-in, stub wall, badges, ticket codes, tokens)
 │   │   ├── middleware/          # authentication, admin guard, error handler
 │   │   ├── routes/              # thin HTTP adapters
 │   │   ├── validation/          # zod request schemas
@@ -77,8 +127,9 @@ Admins can create, edit and delete events and release extra seats.
 │   └── src/
 │       ├── api/                 # fetch client, endpoint functions, types
 │       ├── auth/                # session context
+│       ├── waitlist/            # Seat Relay context (polls for seat offers)
 │       ├── components/          # EventCard, BookingDialog, filters, dialogs…
-│       ├── pages/               # Events, My bookings, Login, Register
+│       ├── pages/               # Events, My bookings, Stub Wall, Door, Login, Register
 │       ├── hooks/ lib/          # small utilities (clock, debounce, formatting)
 │       └── test/                # fixtures and fetch mocks
 ├── docs/
@@ -138,8 +189,15 @@ For a production build pointing at a deployed API, set `VITE_API_URL` (see `fron
 
 ### 3. Log in
 
-Open http://localhost:5173 and either create an account or sign in as the seeded admin
-(`admin@example.com` / `Admin@12345` unless you changed it in `.env`).
+Open http://localhost:5173 and either create an account or sign in with a seeded account:
+
+| Account | Email / password | Good for |
+| ------- | ---------------- | -------- |
+| Admin   | `admin@example.com` / `Admin@12345` (configurable in `.env`) | managing events, the Door page |
+| Demo user | `sam@example.com` / `Sam@12345` | a Stub Wall already full of past events and badges |
+
+To try **Seat Relay**: as Sam, join the line for the sold-out *Sunrise Music Festival*; then, as admin, add a few seats.
+Sam's next page load (or within 30 seconds) shows the held-seat banner.
 
 ## Running the tests
 
@@ -154,8 +212,10 @@ Latest results ([full report](docs/TEST_REPORT.md)):
 
 | Suite    | Tests      | Statements | Branches | Functions | Lines  |
 | -------- | ---------- | ---------- | -------- | --------- | ------ |
-| Backend  | 95 passed  | 96.4%      | 92.7%    | 96.6%     | 96.9%  |
-| Frontend | 35 passed  | 93.6%      | 91.8%    | 93.0%     | 95.5%  |
+| Backend  | 152 passed | 97.4%      | 93.6%    | 97.6%     | 97.8%  |
+| Frontend | 64 passed  | 88.9%      | 86.5%    | 85.2%     | 91.2%  |
+
+(The main uncovered frontend file is the camera scanner, which needs real camera hardware.)
 
 Backend tests exercise the real HTTP stack and a real SQLite engine. Each test gets its own fresh database,
 and one spec also checks that a file-backed database persists across restarts.
@@ -163,7 +223,7 @@ and one spec also checks that a file-backed database persists across restarts.
 ## API reference
 
 All endpoints except auth and `/api/health` require `Authorization: Bearer <token>`.
-Errors are always JSON: `{ "error": "human readable message" }`.
+Errors are always JSON: `{ "error": "human readable message" }`, with an optional `details` object for machine-readable context.
 
 | Method | Path                         | Who    | Description |
 | ------ | ---------------------------- | ------ | ----------- |
@@ -179,6 +239,13 @@ Errors are always JSON: `{ "error": "human readable message" }`.
 | POST   | `/api/events/:id/add-seats`  | admin  | `{ seats: 50 }` → updated event |
 | GET    | `/api/bookings/me`           | user   | Caller's bookings, newest first, with event summary and `cancellable` flag |
 | POST   | `/api/bookings/:id/cancel`   | owner  | Cancel → updated booking |
+| POST   | `/api/events/:id/waitlist`   | user   | Join the Seat Relay line: `{ tickets }` → `201` entry with `position` |
+| DELETE | `/api/events/:id/waitlist`   | user   | Leave the line (releases any held seats) → `204` |
+| GET    | `/api/waitlist/me`           | user   | Caller's waiting / offered entries with `position` and `offerExpiresAt` |
+| POST   | `/api/waitlist/:id/claim`    | owner  | Turn a held offer into a booking → `201` booking |
+| POST   | `/api/check-in`              | admin  | `{ code }` → `{ booking, holder }`; refusals carry `details` (e.g. `checkedInAt`, `opensAt`) |
+| GET    | `/api/events/:id/attendance` | admin  | `{ bookings, checkedInBookings, ticketsBooked, ticketsCheckedIn }` |
+| GET    | `/api/me/stubs`              | user   | Stub Wall: `{ stubs, stats, badges }` |
 
 Status codes: `400` validation or business-rule violation, `401` missing/invalid token, `403` not allowed,
 `404` not found, `409` conflict (duplicate email or event code, booking already cancelled).
@@ -195,6 +262,9 @@ Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, 
 - **Cancellation.** Only the booking's owner can cancel, admins included. It works only before the event starts and only once. It sets `status = cancelled`, records `cancelledAt`, and returns the tickets to the event.
 - **Seats change only through bookings and add-seats.** `PUT /api/events/:id` rejects `seatsAvailable`, so admins can't silently overwrite counts that bookings depend on.
 - **Deleting an event** removes its bookings (`ON DELETE CASCADE`). The UI warns about this before deleting.
+- **Seat Relay fairness.** Freed seats go to the earliest waitlister whose party fits, are held for 30 minutes, and relay onwards on expiry or leave. Held seats are excluded from `seatsAvailable`. A user can hold one active place per event (partial unique index). Joining is refused while enough seats are publicly available.
+- **Check-in.** Codes are normalised (case, spaces, dashes, optional prefix) and validated against the code alphabet. Each ticket is admitted once, between 6h before and 12h after the start. Cancelled tickets are refused, and checked-in bookings can't be cancelled.
+- **Stub Wall.** "Attended" means a confirmed booking whose event has started. The favourite category is the most attended, with ties going to the most recent.
 - **Testable time.** Services take a `now()` function, so tests can move the clock to check the "already started" rules.
 - **Security basics.** Passwords are hashed with bcrypt. Login uses one generic message for unknown email and wrong password. Users are re-loaded on each request, so deleted accounts lose access immediately. The server refuses to start in production without `JWT_SECRET`. All SQL is parameterised, and LIKE wildcards in search input are escaped.
 
@@ -205,6 +275,7 @@ Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, 
 | ![Login](docs/screenshots/00-login.jpg) **Login** | ![Dashboard](docs/screenshots/01-dashboard-admin.jpg) **Events dashboard (admin view)** |
 | ![Booking dialog](docs/screenshots/02-booking-dialog.jpg) **Choosing tickets** | ![Sold out](docs/screenshots/03-sold-out.jpg) **Sold-out event: Book disabled** |
 | ![My bookings](docs/screenshots/04-my-bookings.jpg) **My bookings** | ![New event](docs/screenshots/05-admin-new-event.jpg) **Admin: new event** |
+| ![In line](docs/screenshots/08-seat-relay-in-line.jpg) **Seat Relay: in line** | ![Mobile](docs/screenshots/12-mobile.jpg) **Phone layout with bottom tabs** |
 
 ## My AI Usage
 
@@ -219,6 +290,7 @@ Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, 
 - **Planning:** I gave Claude the kata brief and discussed the architecture: the stack choice, the routes → services → repositories layering, money stored in cents, and the injectable clock for time-based rules.
 - **Writing tests first:** for each feature (auth, event management, search, bookings, config) Claude drafted the failing spec, which was committed as the *red* step before any implementation existed.
 - **Implementation:** Claude then wrote the code to make each suite pass (the *green* commit), followed by separate *refactor* commits where useful.
+- **Product features:** I asked Claude to propose and build distinctive, non-AI features. It suggested and implemented Seat Relay, digital tickets with Door check-in, and the Stub Wall, each following the same test-first cycle.
 - **Frontend:** Claude built the React components and pages and their Testing Library specs, then checked the running app in a browser, including at phone width, and fixed layout issues it found.
 - **Docs:** this README draft and the test-report script.
 
