@@ -15,8 +15,14 @@ export function openDatabase(filename: string): Database {
   }
   const db = new DatabaseSync(filename);
   if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
-  // Migrate with foreign keys off so table rebuilds don't cascade, then enforce them.
+  // Migrate with foreign keys explicitly off (node:sqlite enables them by default) so
+  // table rebuilds don't cascade deletes, then enforce them for everything else.
+  db.exec('PRAGMA foreign_keys = OFF;');
   migrate(db);
+  const violations = db.prepare('PRAGMA foreign_key_check').all();
+  if (violations.length > 0) {
+    throw new Error(`Migration left ${violations.length} foreign key violation(s)`);
+  }
   db.exec('PRAGMA foreign_keys = ON;');
   return db;
 }
