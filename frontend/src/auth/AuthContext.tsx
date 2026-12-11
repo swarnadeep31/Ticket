@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi } from '../api/endpoints';
 import { setUnauthorizedHandler } from '../api/client';
-import type { Session, User } from '../api/types';
+import type { EventItem, Preferences, Session, User } from '../api/types';
 
 const STORAGE_KEY = 'stubs.session';
 
@@ -9,9 +9,23 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   isAdmin: boolean;
+  /** Hosts (event owners) and admins can create and run events. */
+  isHost: boolean;
+  /** Whether the current user may edit, delete, top up or check in this event. */
+  canManage: (event: Pick<EventItem, 'ownerId'>) => boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (input: RegisterInput) => Promise<void>;
+  /** Keeps the stored session in step after the user edits their profile. */
+  updateUser: (changes: Partial<User>) => void;
   logout: () => void;
+}
+
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  role: 'user' | 'owner';
+  preferences: Preferences;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,8 +69,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       token: session?.token ?? null,
       isAdmin: session?.user.role === 'admin',
+      isHost: session?.user.role === 'owner' || session?.user.role === 'admin',
+      canManage: (event) =>
+        session?.user.role === 'admin' || (session?.user.role === 'owner' && event.ownerId === session.user.id),
       login: async (email, password) => save(await authApi.login({ email, password })),
-      register: async (name, email, password) => save(await authApi.register({ name, email, password })),
+      register: async (input) => save(await authApi.register(input)),
+      updateUser: (changes) => session && save({ ...session, user: { ...session.user, ...changes } }),
       logout,
     }),
     [session, save, logout],

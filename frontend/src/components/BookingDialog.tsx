@@ -9,10 +9,13 @@ interface BookingDialogProps {
   onClose: () => void;
   /** Offered when the party may be bigger than the seats left (Seat Relay). */
   onNeedMoreSeats?: () => void;
+  /** Bookings are paid from the wallet; when known, totals above it are blocked. */
+  walletBalance?: number | null;
+  onAddMoney?: () => void;
 }
 
 /** Lets the user choose how many tickets to book, within 1..seatsAvailable. */
-export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats }: BookingDialogProps) {
+export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, walletBalance, onAddMoney }: BookingDialogProps) {
   const max = event.seatsAvailable;
   const [raw, setRaw] = useState('1');
   const [submitting, setSubmitting] = useState(false);
@@ -20,6 +23,8 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats }: Bo
 
   const count = Number(raw);
   const valid = raw.trim() !== '' && Number.isInteger(count) && count >= 1 && count <= max;
+  const total = valid ? count * event.ticketPrice : 0;
+  const canAfford = walletBalance == null || total <= walletBalance + 1e-9;
   const step = (delta: number) => setRaw(String(Math.min(max, Math.max(1, (valid ? count : 1) + delta))));
 
   const submit = async (e: FormEvent) => {
@@ -77,7 +82,17 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats }: Bo
             Choose between 1 and {max} tickets.
           </p>
         )}
-        {valid && serverError && (
+        {valid && !canAfford && (
+          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">
+            <span>Not enough in your wallet for {count} tickets.</span>
+            {onAddMoney && (
+              <button type="button" className="font-bold underline" onClick={onAddMoney}>
+                Add money
+              </button>
+            )}
+          </div>
+        )}
+        {valid && canAfford && serverError && (
           <p role="alert" className="mt-3 rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">
             {serverError}
           </p>
@@ -90,12 +105,17 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats }: Bo
           <div className="text-right">
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-soft">Total</span>
             <span data-testid="booking-total" className="text-2xl font-extrabold">
-              {formatPrice(valid ? count * event.ticketPrice : 0)}
+              {formatPrice(total)}
             </span>
           </div>
         </div>
 
-        <button type="submit" className="btn-accent mt-5 w-full py-3 text-base" disabled={!valid || submitting}>
+        {walletBalance != null && (
+          <p className="mt-3 text-center text-xs text-ink-soft">
+            💳 Paid from your wallet · balance {formatPrice(walletBalance)}
+          </p>
+        )}
+        <button type="submit" className="btn-accent mt-3 w-full py-3 text-base" disabled={!valid || !canAfford || submitting}>
           {submitting ? 'Booking…' : 'Confirm booking'}
         </button>
       </form>

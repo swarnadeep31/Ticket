@@ -51,7 +51,8 @@ describe('EventsPage', () => {
 
     expect(await screen.findByText(/3 seats left/i)).toBeInTheDocument();
     expect(screen.getByText(/booked 2 tickets/i)).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string)).toEqual({ tickets: 2 });
+    const bookCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/events/1/book'))!;
+    expect(JSON.parse(bookCall[1]!.body as string)).toEqual({ tickets: 2 });
   });
 
   it('shows an error with a retry option when loading fails', async () => {

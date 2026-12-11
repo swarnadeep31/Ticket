@@ -6,6 +6,7 @@ import type { Booking } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TicketDialog } from '../components/TicketDialog';
 import { useWaitlist } from '../waitlist/WaitlistContext';
+import { useWallet } from '../wallet/WalletContext';
 import type { WaitlistEntry } from '../api/types';
 import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
 import { useToast } from '../components/Toast';
@@ -21,6 +22,7 @@ export function MyBookingsPage() {
   const [toCancel, setToCancel] = useState<Booking | null>(null);
   const [ticket, setTicket] = useState<Booking | null>(null);
   const waitlist = useWaitlist();
+  const wallet = useWallet();
 
   const load = useCallback(async () => {
     setError(null);
@@ -38,7 +40,8 @@ export function MyBookingsPage() {
   const cancel = async (booking: Booking) => {
     const updated = await bookingsApi.cancel(token, booking.id);
     setBookings((list) => list?.map((b) => (b.id === updated.id ? updated : b)) ?? null);
-    toast('Booking cancelled. Seats released.');
+    wallet.refresh();
+    toast(`Booking cancelled. ${formatPrice(updated.totalPrice)} refunded to your wallet.`);
   };
 
   return (
@@ -60,6 +63,7 @@ export function MyBookingsPage() {
                     () => {
                       toast('Seats claimed. Enjoy the show! 🎉');
                       load();
+                      wallet.refresh();
                     },
                     (e: Error) => toast(e.message, 'error'),
                   )

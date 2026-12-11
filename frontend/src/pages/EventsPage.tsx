@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { useWallet } from '../wallet/WalletContext';
+import { WalletCard } from '../components/WalletCard';
+import { PickedForYou } from '../components/PickedForYou';
 import { eventsApi } from '../api/endpoints';
 import type { EventFilters as Filters, EventItem } from '../api/types';
 import { EventCard } from '../components/EventCard';
@@ -26,9 +30,11 @@ type DialogState =
   | { kind: 'waitlist'; event: EventItem }
   | null;
 
-/** Dashboard of upcoming events with search, booking and (for admins) management. */
+/** Home screen: wallet, personal picks, and every live event with search, booking and (for hosts) management. */
 export function EventsPage() {
-  const { token, user, isAdmin } = useAuth();
+  const { token, user, isHost, canManage } = useAuth();
+  const wallet = useWallet();
+  const navigate = useNavigate();
   const toast = useToast();
   const now = useNow();
   const [filters, setFilters] = useState<Filters>({});
@@ -59,7 +65,7 @@ export function EventsPage() {
     try {
       await action();
       toast(success);
-      await load();
+      await Promise.all([load(), wallet.refresh()]);
     } catch (err) {
       toast((err as Error).message, 'error');
     }
@@ -73,13 +79,11 @@ export function EventsPage() {
       runWaitlistAction(() => waitlist.claim(entry.id), `Claimed ${pluralize(entry.tickets, 'seat')} for ${event.name} 🎉`),
   });
 
-  const adminActions = isAdmin
-    ? {
-        onEdit: (event: EventItem) => setDialog({ kind: 'edit', event }),
-        onDelete: (event: EventItem) => setDialog({ kind: 'delete', event }),
-        onAddSeats: (event: EventItem) => setDialog({ kind: 'seats', event }),
-      }
-    : undefined;
+  const manageActions = {
+    onEdit: (event: EventItem) => setDialog({ kind: 'edit', event }),
+    onDelete: (event: EventItem) => setDialog({ kind: 'delete', event }),
+    onAddSeats: (event: EventItem) => setDialog({ kind: 'seats', event }),
+  };
 
   return (
     <>
@@ -91,13 +95,21 @@ export function EventsPage() {
             {events ? `${pluralize(events.length, 'upcoming event')} waiting for you.` : 'Finding upcoming events…'}
           </p>
         </div>
-        {isAdmin && (
-          <button type="button" className="btn-accent self-start sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
-            <span aria-hidden className="text-lg leading-none">+</span> New event
-          </button>
-        )}
+        <div className="flex flex-col gap-3 sm:items-end">
+          <WalletCard />
+          {isHost && (
+            <button type="button" className="btn-ghost self-start sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
+              <span aria-hidden className="text-lg leading-none">+</span> New event
+            </button>
+          )}
+        </div>
       </section>
 
+      <PickedForYou
+        onSelect={(event) => setDialog({ kind: event.seatsAvailable > 0 ? 'book' : 'waitlist', event })}
+      />
+
+      <h2 className="mb-4 text-xl font-extrabold">All live events</h2>
       <EventFilters value={filters} onChange={setFilters} />
 
       <div className="mt-8">
@@ -114,7 +126,7 @@ export function EventsPage() {
                 event={event}
                 now={now}
                 onBook={(e) => setDialog({ kind: 'book', event: e })}
-                admin={adminActions}
+                admin={canManage(event) ? manageActions : undefined}
                 waitlist={waitlistControls(event)}
               />
             ))}
@@ -126,6 +138,8 @@ export function EventsPage() {
         <BookingDialog
           event={dialog.event}
           onClose={close}
+          walletBalance={wallet.balance}
+          onAddMoney={() => navigate('/wallet')}
           onNeedMoreSeats={
             waitlist.entries.some((e) => e.eventId === dialog.event.id)
               ? undefined
@@ -134,6 +148,7 @@ export function EventsPage() {
           onConfirm={async (tickets) => {
             const booking = await eventsApi.book(token, dialog.event.id, tickets);
             replaceEvent({ ...dialog.event, seatsAvailable: dialog.event.seatsAvailable - booking.tickets });
+            wallet.refresh();
             toast(`Booked ${pluralize(booking.tickets, 'ticket')} for ${dialog.event.name} 🎉`);
             close();
           }}

@@ -3,13 +3,26 @@
 export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'comedy', 'festival', 'other'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type Role = 'user' | 'admin';
+export type Role = 'user' | 'owner' | 'admin';
+
+/** Event categories a user wants to see more or less of. */
+export interface Preferences {
+  likes: Category[];
+  dislikes: Category[];
+}
 
 export interface User {
   id: number;
   name: string;
   email: string;
   role: Role;
+  /** Missing on sessions saved before preferences existed. */
+  preferences?: Preferences;
+}
+
+export interface Profile extends User {
+  preferences: Preferences;
+  walletBalance: number;
 }
 
 export interface Session {
@@ -27,10 +40,68 @@ export interface EventItem {
   startsAt: string;
   ticketPrice: number;
   seatsAvailable: number;
+  /** The hosting account; null if it was removed. */
+  ownerId: number | null;
 }
 
-export type EventInput = Omit<EventItem, 'id'>;
-export type EventUpdate = Partial<Omit<EventItem, 'id' | 'seatsAvailable'>>;
+export type EventInput = Omit<EventItem, 'id' | 'ownerId'>;
+export type EventUpdate = Partial<Omit<EventItem, 'id' | 'seatsAvailable' | 'ownerId'>>;
+
+/** An event with sales figures, for host and admin dashboards. */
+export interface EventWithStats extends EventItem {
+  ownerName: string | null;
+  ticketsSold: number;
+  revenue: number;
+  ticketsCheckedIn: number;
+}
+
+export interface WalletTransaction {
+  id: number;
+  type: 'top_up' | 'purchase' | 'refund';
+  /** Positive for money in, negative for money out. */
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  bookingId: number | null;
+  createdAt: string;
+}
+
+export interface WalletSummary {
+  balance: number;
+  transactions: WalletTransaction[];
+}
+
+export interface SiteOverview {
+  users: { total: number } & Record<Role, number>;
+  events: { total: number; upcoming: number; past: number };
+  bookings: { confirmed: number; cancelled: number };
+  ticketsSold: number;
+  revenue: number;
+  walletBalances: number;
+}
+
+export interface AdminUser {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+  walletBalance: number;
+  bookings: number;
+  eventsHosted: number;
+  createdAt: string;
+}
+
+export interface AdminBooking {
+  id: number;
+  ticketCode: string;
+  tickets: number;
+  totalPrice: number;
+  status: BookingStatus;
+  bookedAt: string;
+  checkedInAt: string | null;
+  user: { id: number; name: string; email: string };
+  event: { id: number; code: string; name: string; startsAt: string };
+}
 
 export interface EventFilters {
   name?: string;

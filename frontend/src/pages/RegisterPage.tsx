@@ -2,11 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
+import { PreferencePicker } from '../components/PreferencePicker';
+import type { Preferences } from '../api/types';
 
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [role, setRole] = useState<'user' | 'owner'>('user');
+  const [preferences, setPreferences] = useState<Preferences>({ likes: [], dislikes: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +22,7 @@ export function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      await register(form.name, form.email, form.password);
+      await register({ ...form, role, preferences });
       navigate('/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -37,6 +41,26 @@ export function RegisterPage() {
       }
     >
       <form onSubmit={submit} className="space-y-5">
+        <fieldset>
+          <legend className="label">I want to</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ['user', '🎟️', "I'm here for tickets"],
+              ['owner', '🎤', 'I host events'],
+            ] as const).map(([value, glyph, text]) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer flex-col gap-1 rounded-2xl border-2 p-3 text-sm font-semibold transition ${
+                  role === value ? 'border-ink bg-white' : 'border-line hover:border-ink/40'
+                }`}
+              >
+                <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
+                <span aria-hidden className="text-xl">{glyph}</span>
+                {text}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div>
           <label htmlFor="name" className="label">Name</label>
           <input id="name" autoComplete="name" required className="field" value={form.name} onChange={set('name')} />
@@ -49,6 +73,10 @@ export function RegisterPage() {
           <label htmlFor="password" className="label">Password</label>
           <input id="password" type="password" autoComplete="new-password" required minLength={8} className="field" value={form.password} onChange={set('password')} />
           <p className="mt-1.5 text-xs text-ink-soft">At least 8 characters.</p>
+        </div>
+        <div>
+          <span className="label">What are you into?</span>
+          <PreferencePicker value={preferences} onChange={setPreferences} />
         </div>
         {error && (
           <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>

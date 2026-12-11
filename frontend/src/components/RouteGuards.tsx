@@ -21,3 +21,9 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth();
   return isAdmin ? children : <Navigate to="/" replace />;
 }
+
+/** Pages for event hosts (owners) and admins. */
+export function RequireHost({ children }: { children: ReactNode }) {
+  const { isHost } = useAuth();
+  return isHost ? children : <Navigate to="/" replace />;
+}
