@@ -21,7 +21,7 @@ import { eventRoutes, hostRoutes } from './routes/eventRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { checkInRoutes, eventAttendanceRoutes } from './routes/checkInRoutes.js';
-import { meRoutes } from './routes/meRoutes.js';
+import { meRoutes, recommendationRoutes } from './routes/meRoutes.js';
 import { walletRoutes } from './routes/walletRoutes.js';
 import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -55,6 +55,7 @@ export function createApp({
   const bookings = new BookingService(db, eventRepository, bookingRepository, now, wallet, waitlist);
   const checkIns = new CheckInService(db, bookingRepository, eventRepository, users, now);
   const stubWall = new StubWallService(bookingRepository, now);
+  const profiles = new ProfileService(users, wallet, eventRepository, now);
   const requireAuth = authenticate(tokens, users);
   // Lazily expire overdue seat holds before anything reads or changes seats.
   const sweepHolds: express.RequestHandler = (_req, _res, next) => {
@@ -74,6 +75,7 @@ export function createApp({
   app.use(
     '/api/events',
     protectedApi,
+    recommendationRoutes(profiles),
     eventRoutes(events),
     eventBookingRoutes(bookings),
     eventWaitlistRoutes(waitlist),
@@ -82,7 +84,7 @@ export function createApp({
   app.use('/api/bookings', protectedApi, bookingRoutes(bookings));
   app.use('/api/waitlist', protectedApi, waitlistRoutes(waitlist));
   app.use('/api/check-in', requireAuth, checkInRoutes(checkIns));
-  app.use('/api/me', requireAuth, meRoutes(stubWall, new ProfileService(users, wallet)));
+  app.use('/api/me', requireAuth, meRoutes(stubWall, profiles));
   app.use('/api/host', requireAuth, hostRoutes(events));
   app.use('/api/wallet', requireAuth, walletRoutes(wallet));
 

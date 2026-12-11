@@ -1,5 +1,5 @@
 import { ConflictError, UnauthorizedError } from '../errors.js';
-import type { PublicUser, User, UserRepository } from '../repositories/userRepository.js';
+import type { Preferences, PublicUser, User, UserRepository } from '../repositories/userRepository.js';
 import { hashPassword, verifyPassword } from './passwordHasher.js';
 import type { TokenService } from './tokenService.js';
 
@@ -17,7 +17,13 @@ export class AuthService {
     private readonly tokens: TokenService,
   ) {}
 
-  async register(input: { name: string; email: string; password: string; role?: 'user' | 'owner' }): Promise<AuthResult> {
+  async register(input: {
+    name: string;
+    email: string;
+    password: string;
+    role?: 'user' | 'owner';
+    preferences?: Preferences;
+  }): Promise<AuthResult> {
     if (this.users.findByEmail(input.email)) {
       throw new ConflictError('This email is already registered');
     }
@@ -26,6 +32,7 @@ export class AuthService {
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: input.role ?? 'user',
+      preferences: input.preferences,
     });
     return this.authResult(user);
   }

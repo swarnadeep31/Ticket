@@ -88,4 +88,6 @@ export const migrations: string[] = [
    ALTER TABLE users_new RENAME TO users;
    ALTER TABLE events ADD COLUMN owner_id INTEGER REFERENCES users (id) ON DELETE SET NULL;
    CREATE INDEX idx_events_owner ON events (owner_id, starts_at);`,
+  `ALTER TABLE users ADD COLUMN liked_categories TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE users ADD COLUMN disliked_categories TEXT NOT NULL DEFAULT '[]';`,
 ];
