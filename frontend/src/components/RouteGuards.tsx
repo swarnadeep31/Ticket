@@ -15,3 +15,9 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   return user ? <Navigate to="/" replace /> : children;
 }
+
+/** Admin-only pages; everyone else is sent back to the events dashboard. */
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
+  return isAdmin ? children : <Navigate to="/" replace />;
+}

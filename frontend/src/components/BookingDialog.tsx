@@ -7,10 +7,12 @@ interface BookingDialogProps {
   event: EventItem;
   onConfirm: (tickets: number) => Promise<void>;
   onClose: () => void;
+  /** Offered when the party may be bigger than the seats left (Seat Relay). */
+  onNeedMoreSeats?: () => void;
 }
 
 /** Lets the user choose how many tickets to book, within 1..seatsAvailable. */
-export function BookingDialog({ event, onConfirm, onClose }: BookingDialogProps) {
+export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats }: BookingDialogProps) {
   const max = event.seatsAvailable;
   const [raw, setRaw] = useState('1');
   const [submitting, setSubmitting] = useState(false);
@@ -63,6 +65,12 @@ export function BookingDialog({ event, onConfirm, onClose }: BookingDialogProps)
             {max} available
           </span>
         </div>
+
+        {onNeedMoreSeats && (
+          <button type="button" onClick={onNeedMoreSeats} className="mt-2 text-xs font-semibold text-plum underline-offset-2 hover:underline">
+            Need more than {max}? Join the waitlist
+          </button>
+        )}
 
         {!valid && (
           <p role="alert" className="mt-3 text-sm font-medium text-coral-deep">

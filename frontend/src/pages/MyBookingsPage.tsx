@@ -4,6 +4,9 @@ import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/endpoints';
 import type { Booking } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TicketDialog } from '../components/TicketDialog';
+import { useWaitlist } from '../waitlist/WaitlistContext';
+import type { WaitlistEntry } from '../api/types';
 import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
 import { useToast } from '../components/Toast';
 import { CATEGORY_STYLE } from '../lib/categories';
@@ -16,6 +19,8 @@ export function MyBookingsPage() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toCancel, setToCancel] = useState<Booking | null>(null);
+  const [ticket, setTicket] = useState<Booking | null>(null);
+  const waitlist = useWaitlist();
 
   const load = useCallback(async () => {
     setError(null);
@@ -41,6 +46,30 @@ export function MyBookingsPage() {
       <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">My bookings</h1>
       <p className="mt-2 text-ink-soft">Every stub you've collected.</p>
 
+      {waitlist.entries.length > 0 && (
+        <section className="mt-8" aria-label="Seat Relay">
+          <h2 className="label">In line · Seat Relay</h2>
+          <div className="space-y-3">
+            {waitlist.entries.map((entry) => (
+              <WaitlistRow
+                key={entry.id}
+                entry={entry}
+                onLeave={() => waitlist.leave(entry.eventId).then(() => toast('Left the line'), (e: Error) => toast(e.message, 'error'))}
+                onClaim={() =>
+                  waitlist.claim(entry.id).then(
+                    () => {
+                      toast('Seats claimed. Enjoy the show! 🎉');
+                      load();
+                    },
+                    (e: Error) => toast(e.message, 'error'),
+                  )
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="mt-8">
         {error && <ErrorBanner message={error} onRetry={load} />}
         {!error && bookings === null && <LoadingGrid />}
@@ -54,12 +83,18 @@ export function MyBookingsPage() {
         {bookings && bookings.length > 0 && (
           <div className="space-y-4">
             {bookings.map((booking) => (
-              <BookingRow key={booking.id} booking={booking} onCancel={() => setToCancel(booking)} />
+              <BookingRow
+                key={booking.id}
+                booking={booking}
+                onCancel={() => setToCancel(booking)}
+                onShowTicket={() => setTicket(booking)}
+              />
             ))}
           </div>
         )}
       </div>
 
+      {ticket && <TicketDialog booking={ticket} onClose={() => setTicket(null)} />}
       {toCancel && (
         <ConfirmDialog
           title="Cancel this booking?"
@@ -74,7 +109,28 @@ export function MyBookingsPage() {
   );
 }
 
-function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: () => void }) {
+function WaitlistRow({ entry, onLeave, onClaim }: { entry: WaitlistEntry; onLeave: () => void; onClaim: () => void }) {
+  const offered = entry.status === 'offered';
+  return (
+    <article className={`flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center ${offered ? 'bg-ink text-paper' : 'border-2 border-dashed border-line'}`}>
+      <span aria-hidden className="text-2xl">{offered ? '🔁' : '⏳'}</span>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-bold">{entry.event.name}</h3>
+        <p className={`text-sm ${offered ? 'text-paper/75' : 'text-ink-soft'}`}>
+          {offered ? `${pluralize(entry.tickets, 'seat')} held for you` : `#${entry.position} in line for ${pluralize(entry.tickets, 'seat')}`} ·{' '}
+          {formatDateTime(entry.event.startsAt)}
+        </p>
+      </div>
+      {offered ? (
+        <button type="button" className="btn-accent" onClick={onClaim}>Claim seats</button>
+      ) : (
+        <button type="button" className="btn-ghost" onClick={onLeave}>Leave line</button>
+      )}
+    </article>
+  );
+}
+
+function BookingRow({ booking, onCancel, onShowTicket }: { booking: Booking; onCancel: () => void; onShowTicket: () => void }) {
   const cancelled = booking.status === 'cancelled';
   const style = CATEGORY_STYLE[booking.event.category];
 
@@ -99,7 +155,8 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: () => v
           {booking.event.venue} · {formatDateTime(booking.event.startsAt)}
         </p>
         <p className="mt-1 font-mono text-xs text-ink-soft">
-          #{String(booking.id).padStart(5, '0')} · booked {new Date(booking.bookedAt).toLocaleDateString()}
+          {booking.ticketCode} · booked {new Date(booking.bookedAt).toLocaleDateString()}
+          {booking.checkedInAt && <span className="ml-2 font-sans font-bold text-mint">✓ Admitted</span>}
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 border-t border-dashed border-line pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
@@ -107,13 +164,20 @@ function BookingRow({ booking, onCancel }: { booking: Booking; onCancel: () => v
           <p className="text-sm text-ink-soft">{pluralize(booking.tickets, 'ticket')}</p>
           <p className="text-xl font-extrabold">{formatPrice(booking.totalPrice)}</p>
         </div>
-        {booking.cancellable ? (
-          <button type="button" className="btn-ghost text-coral-deep" onClick={onCancel}>
-            Cancel booking
-          </button>
-        ) : (
-          !cancelled && <span className="text-xs font-semibold text-ink-soft">Event started</span>
-        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          {!cancelled && (
+            <button type="button" className="btn-primary" onClick={onShowTicket}>
+              View ticket
+            </button>
+          )}
+          {booking.cancellable ? (
+            <button type="button" className="btn-ghost text-coral-deep" onClick={onCancel}>
+              Cancel booking
+            </button>
+          ) : (
+            !cancelled && !booking.checkedInAt && <span className="self-center text-xs font-semibold text-ink-soft">Event started</span>
+          )}
+        </div>
       </div>
     </article>
   );

@@ -24,7 +24,8 @@ describe('DoorPage', () => {
     expect(await screen.findByText(/admit 2/i)).toBeInTheDocument();
     expect(screen.getByText('Alice Doe')).toBeInTheDocument();
     expect(await screen.findByText(/2 of 7 tickets admitted/i)).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual({ code: 'stb7kq2m9xd' });
+    const checkInCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(JSON.parse(checkInCall[1]!.body as string)).toEqual({ code: 'stb7kq2m9xd' });
     expect(screen.getByLabelText(/ticket code/i)).toHaveValue('');
   });
 

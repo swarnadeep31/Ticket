@@ -8,6 +8,8 @@ import { BookingDialog } from '../components/BookingDialog';
 import { EventFormDialog } from '../components/EventFormDialog';
 import { AddSeatsDialog } from '../components/AddSeatsDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { WaitlistDialog } from '../components/WaitlistDialog';
+import { useWaitlist } from '../waitlist/WaitlistContext';
 import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
 import { useToast } from '../components/Toast';
 import { useDebounced } from '../hooks/useDebounced';
@@ -21,6 +23,7 @@ type DialogState =
   | { kind: 'edit'; event: EventItem }
   | { kind: 'delete'; event: EventItem }
   | { kind: 'seats'; event: EventItem }
+  | { kind: 'waitlist'; event: EventItem }
   | null;
 
 /** Dashboard of upcoming events with search, booking and (for admins) management. */
@@ -33,6 +36,7 @@ export function EventsPage() {
   const [events, setEvents] = useState<EventItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
+  const waitlist = useWaitlist();
 
   const load = useCallback(async () => {
     setError(null);
@@ -50,6 +54,24 @@ export function EventsPage() {
   const close = useCallback(() => setDialog(null), []);
   const replaceEvent = (updated: EventItem) =>
     setEvents((list) => list?.map((e) => (e.id === updated.id ? updated : e)) ?? null);
+
+  const runWaitlistAction = async (action: () => Promise<unknown>, success: string) => {
+    try {
+      await action();
+      toast(success);
+      await load();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
+  };
+
+  const waitlistControls = (event: EventItem) => ({
+    entry: waitlist.entries.find((e) => e.eventId === event.id),
+    onJoin: (e: EventItem) => setDialog({ kind: 'waitlist', event: e }),
+    onLeave: (e: EventItem) => runWaitlistAction(() => waitlist.leave(e.id), `Left the line for ${e.name}`),
+    onClaim: (entry: { id: number; tickets: number }) =>
+      runWaitlistAction(() => waitlist.claim(entry.id), `Claimed ${pluralize(entry.tickets, 'seat')} for ${event.name} 🎉`),
+  });
 
   const adminActions = isAdmin
     ? {
@@ -93,6 +115,7 @@ export function EventsPage() {
                 now={now}
                 onBook={(e) => setDialog({ kind: 'book', event: e })}
                 admin={adminActions}
+                waitlist={waitlistControls(event)}
               />
             ))}
           </div>
@@ -103,10 +126,26 @@ export function EventsPage() {
         <BookingDialog
           event={dialog.event}
           onClose={close}
+          onNeedMoreSeats={
+            waitlist.entries.some((e) => e.eventId === dialog.event.id)
+              ? undefined
+              : () => setDialog({ kind: 'waitlist', event: dialog.event })
+          }
           onConfirm={async (tickets) => {
             const booking = await eventsApi.book(token, dialog.event.id, tickets);
             replaceEvent({ ...dialog.event, seatsAvailable: dialog.event.seatsAvailable - booking.tickets });
             toast(`Booked ${pluralize(booking.tickets, 'ticket')} for ${dialog.event.name} 🎉`);
+            close();
+          }}
+        />
+      )}
+      {dialog?.kind === 'waitlist' && (
+        <WaitlistDialog
+          event={dialog.event}
+          onClose={close}
+          onConfirm={async (tickets) => {
+            const entry = await waitlist.join(dialog.event.id, tickets);
+            toast(`You're #${entry.position} in line for ${dialog.event.name}`);
             close();
           }}
         />

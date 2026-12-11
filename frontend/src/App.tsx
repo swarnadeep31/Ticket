@@ -2,16 +2,20 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import { ToastProvider } from './components/Toast';
 import { Layout } from './components/Layout';
-import { GuestOnly, RequireAuth } from './components/RouteGuards';
+import { GuestOnly, RequireAdmin, RequireAuth } from './components/RouteGuards';
+import { WaitlistProvider } from './waitlist/WaitlistContext';
 import { EmptyState } from './components/States';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { EventsPage } from './pages/EventsPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
+import { StubWallPage } from './pages/StubWallPage';
+import { DoorPage } from './pages/DoorPage';
 
 export default function App() {
   return (
     <AuthProvider>
+      <WaitlistProvider>
       <ToastProvider>
         <BrowserRouter>
           <Routes>
@@ -20,6 +24,8 @@ export default function App() {
             <Route element={<RequireAuth><Layout /></RequireAuth>}>
               <Route index element={<EventsPage />} />
               <Route path="bookings" element={<MyBookingsPage />} />
+              <Route path="stubs" element={<StubWallPage />} />
+              <Route path="door" element={<RequireAdmin><DoorPage /></RequireAdmin>} />
               <Route
                 path="*"
                 element={
@@ -32,6 +38,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </ToastProvider>
+      </WaitlistProvider>
     </AuthProvider>
   );
 }

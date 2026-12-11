@@ -1,5 +1,16 @@
 import { apiRequest } from './client';
-import type { Booking, EventFilters, EventInput, EventItem, EventUpdate, Session } from './types';
+import type {
+  Attendance,
+  Booking,
+  CheckInResult,
+  EventFilters,
+  EventInput,
+  EventItem,
+  EventUpdate,
+  Session,
+  StubWall,
+  WaitlistEntry,
+} from './types';
 
 type Token = string | null;
 
@@ -38,4 +49,24 @@ export const eventsApi = {
 export const bookingsApi = {
   mine: (token: Token) => apiRequest<Booking[]>('/api/bookings/me', { token }),
   cancel: (token: Token, id: number) => apiRequest<Booking>(`/api/bookings/${id}/cancel`, { method: 'POST', token }),
+};
+
+export const waitlistApi = {
+  mine: (token: Token) => apiRequest<WaitlistEntry[]>('/api/waitlist/me', { token }),
+  join: (token: Token, eventId: number, tickets: number) =>
+    apiRequest<WaitlistEntry>(`/api/events/${eventId}/waitlist`, { method: 'POST', body: { tickets }, token }),
+  leave: (token: Token, eventId: number) =>
+    apiRequest<void>(`/api/events/${eventId}/waitlist`, { method: 'DELETE', token }),
+  claim: (token: Token, entryId: number) =>
+    apiRequest<Booking>(`/api/waitlist/${entryId}/claim`, { method: 'POST', token }),
+};
+
+export const doorApi = {
+  checkIn: (token: Token, code: string) =>
+    apiRequest<CheckInResult>('/api/check-in', { method: 'POST', body: { code }, token }),
+  attendance: (token: Token, eventId: number) => apiRequest<Attendance>(`/api/events/${eventId}/attendance`, { token }),
+};
+
+export const meApi = {
+  stubs: (token: Token) => apiRequest<StubWall>('/api/me/stubs', { token }),
 };

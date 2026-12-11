@@ -1,29 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { AuthProvider } from '../auth/AuthContext';
 import { MyBookingsPage } from './MyBookingsPage';
 import { mockFetch } from '../test/mockFetch';
+import { renderSignedIn } from '../test/renderWithProviders';
 import { makeBooking } from '../test/fixtures';
 
-const renderPage = () =>
-  render(
-    <AuthProvider>
-      <MemoryRouter>
-        <MyBookingsPage />
-      </MemoryRouter>
-    </AuthProvider>,
-  );
+const renderPage = () => renderSignedIn(<MyBookingsPage />);
 
 describe('MyBookingsPage', () => {
-  beforeEach(() => {
-    localStorage.setItem(
-      'stubs.session',
-      JSON.stringify({ token: 't', user: { id: 1, name: 'Alice', email: 'a@x.com', role: 'user' } }),
-    );
-  });
-
   it('lists bookings and offers Cancel only where allowed', async () => {
     mockFetch({
       'GET /api/bookings/me': () => ({

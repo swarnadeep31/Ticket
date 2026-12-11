@@ -1,5 +1,5 @@
-import type { EventItem } from '../api/types';
-import { bookingBlockReason } from '../lib/eventStatus';
+import type { EventItem, WaitlistEntry } from '../api/types';
+import { bookingBlockReason, hasStarted } from '../lib/eventStatus';
 import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
 import { dateParts, formatPrice, formatTime, pluralize } from '../lib/format';
 
@@ -9,17 +9,28 @@ interface AdminActions {
   onAddSeats: (event: EventItem) => void;
 }
 
+export interface WaitlistControls {
+  /** The user's current place in this event's line, if any. */
+  entry?: WaitlistEntry;
+  onJoin: (event: EventItem) => void;
+  onLeave: (event: EventItem) => void;
+  onClaim: (entry: WaitlistEntry) => void;
+}
+
 interface EventCardProps {
   event: EventItem;
   now: Date;
   onBook: (event: EventItem) => void;
   /** Present only for admins. */
   admin?: AdminActions;
+  /** Seat Relay actions; omitted where the waitlist isn't available. */
+  waitlist?: WaitlistControls;
 }
 
 /** An event rendered as a tear-off ticket: details on the left, stub with price and Book on the right. */
-export function EventCard({ event, now, onBook, admin }: EventCardProps) {
+export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProps) {
   const blockReason = bookingBlockReason(event, now);
+  const started = hasStarted(event, now);
   const style = CATEGORY_STYLE[event.category];
   const { day, month, weekday } = dateParts(event.startsAt);
   const lowStock = !blockReason && event.seatsAvailable <= 10;
@@ -97,7 +108,39 @@ export function EventCard({ event, now, onBook, admin }: EventCardProps) {
         >
           {blockReason ?? 'Book tickets'}
         </button>
+        {waitlist && !started && <WaitlistControl event={event} controls={waitlist} />}
       </div>
     </article>
   );
+}
+
+/** Join / leave / claim controls for the Seat Relay line, shown under the Book button. */
+function WaitlistControl({ event, controls }: { event: EventItem; controls: WaitlistControls }) {
+  const { entry, onJoin, onLeave, onClaim } = controls;
+
+  if (entry?.status === 'offered') {
+    return (
+      <button type="button" className="btn-accent shrink-0 whitespace-nowrap !px-3 text-xs sm:mt-2" onClick={() => onClaim(entry)}>
+        Claim {entry.tickets} held seat{entry.tickets === 1 ? '' : 's'}
+      </button>
+    );
+  }
+  if (entry?.status === 'waiting') {
+    return (
+      <div className="text-xs sm:mt-2 sm:text-center">
+        <span className="block font-bold text-plum">#{entry.position} in line</span>
+        <button type="button" className="font-semibold text-ink-soft underline-offset-2 hover:underline" onClick={() => onLeave(event)}>
+          Leave line
+        </button>
+      </div>
+    );
+  }
+  if (event.seatsAvailable === 0) {
+    return (
+      <button type="button" className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-2 text-xs sm:mt-2" onClick={() => onJoin(event)}>
+        Join waitlist
+      </button>
+    );
+  }
+  return null;
 }
