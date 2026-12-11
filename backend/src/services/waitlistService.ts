@@ -9,6 +9,7 @@ import type {
   WaitlistRepository,
 } from '../repositories/waitlistRepository.js';
 import { toBookingView, type BookingView } from './bookingService.js';
+import type { WalletService } from './walletService.js';
 
 /** How long freed seats are held for a waitlister before passing them on. */
 export const DEFAULT_HOLD_MINUTES = 30;
@@ -43,6 +44,7 @@ export class WaitlistService implements SeatReleaseHandler {
     private readonly waitlist: WaitlistRepository,
     private readonly bookings: BookingRepository,
     private readonly now: () => Date,
+    private readonly wallet: WalletService,
     private readonly holdMinutes = DEFAULT_HOLD_MINUTES,
   ) {}
 
@@ -87,13 +89,16 @@ export class WaitlistService implements SeatReleaseHandler {
       if (entry.status !== 'offered') throw new ConflictError('There is no open offer to claim');
       const event = this.requireUpcomingEvent(entry.eventId, 'This event has already started');
 
+      const totalPriceCents = toCents(event.ticketPrice) * entry.tickets;
       const booking = this.bookings.create({
         userId,
         eventId: event.id,
         tickets: entry.tickets,
-        totalPriceCents: toCents(event.ticketPrice) * entry.tickets,
+        totalPriceCents,
         bookedAt: this.now().toISOString(),
       });
+      // A short wallet rolls the claim back; the hold stays until it expires.
+      this.wallet.charge(userId, totalPriceCents, `${entry.tickets} × ${event.name} (Seat Relay)`, booking.id);
       this.waitlist.setStatus(entry.id, 'claimed', booking.id);
       return toBookingView(booking, this.now());
     });

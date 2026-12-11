@@ -4,6 +4,7 @@ import { toCents } from '../money.js';
 import type { BookingRepository, BookingWithEvent } from '../repositories/bookingRepository.js';
 import type { Event, EventRepository } from '../repositories/eventRepository.js';
 import type { SeatReleaseHandler } from './waitlistService.js';
+import type { WalletService } from './walletService.js';
 
 /** A booking as returned by the API, including whether it may still be cancelled. */
 export interface BookingView extends BookingWithEvent {
@@ -28,6 +29,7 @@ export class BookingService {
     private readonly events: EventRepository,
     private readonly bookings: BookingRepository,
     private readonly now: () => Date,
+    private readonly wallet: WalletService,
     /** Notified whenever seats are freed, so the waitlist gets first refusal. */
     private readonly seatRelease: SeatReleaseHandler = { allocate: () => {} },
   ) {}
@@ -51,13 +53,16 @@ export class BookingService {
         throw new ValidationError('Not enough seats available');
       }
 
+      const totalPriceCents = toCents(event.ticketPrice) * tickets;
       const booking = this.bookings.create({
         userId,
         eventId,
         tickets,
-        totalPriceCents: toCents(event.ticketPrice) * tickets,
+        totalPriceCents,
         bookedAt: this.now().toISOString(),
       });
+      // Throws 402 if the wallet can't cover it, rolling back the seats and booking.
+      this.wallet.charge(userId, totalPriceCents, `${tickets} × ${event.name}`, booking.id);
       return this.toView(booking);
     });
   }
@@ -93,6 +98,7 @@ export class BookingService {
       }
 
       this.bookings.markCancelled(bookingId, this.now().toISOString());
+      this.wallet.refund(userId, toCents(booking.totalPrice), `Cancelled: ${booking.event.name}`, booking.id);
       this.events.adjustSeats(booking.eventId, booking.tickets);
       this.seatRelease.allocate(booking.eventId);
       return this.toView(this.bookings.findById(bookingId)!);

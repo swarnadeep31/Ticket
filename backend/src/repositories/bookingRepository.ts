@@ -124,6 +124,13 @@ export class BookingRepository {
     return row && toBooking(row);
   }
 
+  listConfirmedForEvent(eventId: number): BookingWithEvent[] {
+    const rows = this.db
+      .prepare(`${SELECT_WITH_EVENT} WHERE b.event_id = ? AND b.status = 'confirmed' ORDER BY b.id`)
+      .all(eventId) as unknown as BookingRow[];
+    return rows.map(toBooking);
+  }
+
   markCheckedIn(id: number, checkedInAt: string): void {
     this.db.prepare('UPDATE bookings SET checked_in_at = ? WHERE id = ?').run(checkedInAt, id);
   }

@@ -36,9 +36,26 @@ function migrate(db: Database): void {
   });
 }
 
-/** Runs `work` inside a transaction, rolling back if it throws. */
+const transactionDepth = new WeakMap<Database, number>();
+
+/**
+ * Runs `work` inside a transaction, rolling back if it throws. Re-entrant:
+ * a call made while a transaction is already open simply joins it, so
+ * services can compose each other's transactional operations.
+ */
 export function inTransaction<T>(db: Database, work: () => T): T {
+  const depth = transactionDepth.get(db) ?? 0;
+  if (depth > 0) {
+    transactionDepth.set(db, depth + 1);
+    try {
+      return work();
+    } finally {
+      transactionDepth.set(db, depth);
+    }
+  }
+
   db.exec('BEGIN IMMEDIATE');
+  transactionDepth.set(db, 1);
   try {
     const result = work();
     db.exec('COMMIT');
@@ -46,5 +63,7 @@ export function inTransaction<T>(db: Database, work: () => T): T {
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  } finally {
+    transactionDepth.set(db, 0);
   }
 }

@@ -1,4 +1,8 @@
+import { inTransaction, type Database } from '../db/database.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
+import { toCents } from '../money.js';
+import type { BookingRepository } from '../repositories/bookingRepository.js';
+import type { WalletService } from './walletService.js';
 import type {
   Event,
   EventChanges,
@@ -10,7 +14,10 @@ import type {
 /** Business rules for managing events. */
 export class EventService {
   constructor(
+    private readonly db: Database,
     private readonly events: EventRepository,
+    private readonly bookings: BookingRepository,
+    private readonly wallet: WalletService,
     private readonly now: () => Date,
   ) {}
 
@@ -41,8 +48,17 @@ export class EventService {
     return this.events.update(id, changes)!;
   }
 
+  /** Deletes an event; if it hasn't started, every ticket holder is refunded in full. */
   delete(id: number): void {
-    if (!this.events.delete(id)) throw new NotFoundError(`Event ${id} not found`);
+    inTransaction(this.db, () => {
+      const event = this.getById(id);
+      if (new Date(event.startsAt) > this.now()) {
+        for (const booking of this.bookings.listConfirmedForEvent(id)) {
+          this.wallet.refund(booking.userId, toCents(booking.totalPrice), `Event cancelled: ${event.name}`, booking.id);
+        }
+      }
+      this.events.delete(id);
+    });
   }
 
   private assertInFuture(startsAt: string): void {

@@ -59,4 +59,16 @@ export const migrations: string[] = [
      || replace(replace(hex(randomblob(2)), '0', 'Z'), '1', 'Y') || '-'
      || replace(replace(hex(randomblob(2)), '0', 'Z'), '1', 'Y');
    CREATE UNIQUE INDEX idx_bookings_ticket_code ON bookings (ticket_code);`,
+  `ALTER TABLE users ADD COLUMN wallet_balance_cents INTEGER NOT NULL DEFAULT 0 CHECK (wallet_balance_cents >= 0);
+   CREATE TABLE wallet_transactions (
+     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+     user_id             INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     type                TEXT NOT NULL CHECK (type IN ('top_up', 'purchase', 'refund')),
+     amount_cents        INTEGER NOT NULL,
+     balance_after_cents INTEGER NOT NULL,
+     description         TEXT NOT NULL,
+     booking_id          INTEGER REFERENCES bookings (id) ON DELETE SET NULL,
+     created_at          TEXT NOT NULL
+   );
+   CREATE INDEX idx_wallet_transactions_user ON wallet_transactions (user_id, id);`,
 ];

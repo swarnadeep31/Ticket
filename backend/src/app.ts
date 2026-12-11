@@ -13,12 +13,15 @@ import { WaitlistRepository } from './repositories/waitlistRepository.js';
 import { WaitlistService } from './services/waitlistService.js';
 import { CheckInService } from './services/checkInService.js';
 import { StubWallService } from './services/stubWallService.js';
+import { WalletRepository } from './repositories/walletRepository.js';
+import { WalletService } from './services/walletService.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
 import { checkInRoutes, eventAttendanceRoutes } from './routes/checkInRoutes.js';
 import { meRoutes } from './routes/meRoutes.js';
+import { walletRoutes } from './routes/walletRoutes.js';
 import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -44,10 +47,11 @@ export function createApp({
   const tokens = new TokenService(jwtSecret, jwtExpiresIn);
   const auth = new AuthService(users, tokens);
   const eventRepository = new EventRepository(db);
-  const events = new EventService(eventRepository, now);
   const bookingRepository = new BookingRepository(db);
-  const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), bookingRepository, now);
-  const bookings = new BookingService(db, eventRepository, bookingRepository, now, waitlist);
+  const wallet = new WalletService(db, new WalletRepository(db), now);
+  const events = new EventService(db, eventRepository, bookingRepository, wallet, now);
+  const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), bookingRepository, now, wallet);
+  const bookings = new BookingService(db, eventRepository, bookingRepository, now, wallet, waitlist);
   const checkIns = new CheckInService(db, bookingRepository, eventRepository, users, now);
   const stubWall = new StubWallService(bookingRepository, now);
   const requireAuth = authenticate(tokens, users);
@@ -78,6 +82,7 @@ export function createApp({
   app.use('/api/waitlist', protectedApi, waitlistRoutes(waitlist));
   app.use('/api/check-in', requireAuth, checkInRoutes(checkIns));
   app.use('/api/me', requireAuth, meRoutes(stubWall));
+  app.use('/api/wallet', requireAuth, walletRoutes(wallet));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
