@@ -52,4 +52,11 @@ export const migrations: string[] = [
    CREATE UNIQUE INDEX idx_waitlist_active ON waitlist_entries (user_id, event_id)
      WHERE status IN ('waiting', 'offered');
    CREATE INDEX idx_waitlist_queue ON waitlist_entries (event_id, status, joined_at);`,
+  `ALTER TABLE bookings ADD COLUMN ticket_code TEXT;
+   ALTER TABLE bookings ADD COLUMN checked_in_at TEXT;
+   -- Backfill existing bookings; hex digits 0/1 are swapped for Z/Y to stay in the code alphabet.
+   UPDATE bookings SET ticket_code = 'STB-'
+     || replace(replace(hex(randomblob(2)), '0', 'Z'), '1', 'Y') || '-'
+     || replace(replace(hex(randomblob(2)), '0', 'Z'), '1', 'Y');
+   CREATE UNIQUE INDEX idx_bookings_ticket_code ON bookings (ticket_code);`,
 ];

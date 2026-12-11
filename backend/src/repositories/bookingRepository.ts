@@ -1,6 +1,7 @@
 import type { Database } from '../db/database.js';
 import { fromCents } from '../money.js';
 import type { Event } from './eventRepository.js';
+import { generateTicketCode } from '../services/ticketCode.js';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 
@@ -13,6 +14,17 @@ export interface Booking {
   status: BookingStatus;
   bookedAt: string;
   cancelledAt: string | null;
+  /** Shown on the digital ticket and scanned at the door. */
+  ticketCode: string;
+  checkedInAt: string | null;
+}
+
+export interface Attendance {
+  eventId: number;
+  bookings: number;
+  checkedInBookings: number;
+  ticketsBooked: number;
+  ticketsCheckedIn: number;
 }
 
 /** A booking together with a summary of the event it is for. */
@@ -29,6 +41,8 @@ interface BookingRow {
   status: BookingStatus;
   booked_at: string;
   cancelled_at: string | null;
+  ticket_code: string;
+  checked_in_at: string | null;
   event_code: string;
   event_name: string;
   event_venue: string;
@@ -45,6 +59,8 @@ const toBooking = (row: BookingRow): BookingWithEvent => ({
   status: row.status,
   bookedAt: row.booked_at,
   cancelledAt: row.cancelled_at,
+  ticketCode: row.ticket_code,
+  checkedInAt: row.checked_in_at,
   event: {
     id: row.event_id,
     code: row.event_code,
@@ -71,13 +87,27 @@ export class BookingRepository {
     totalPriceCents: number;
     bookedAt: string;
   }): BookingWithEvent {
-    const result = this.db
-      .prepare(
-        `INSERT INTO bookings (user_id, event_id, tickets, total_price_cents, booked_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(input.userId, input.eventId, input.tickets, input.totalPriceCents, input.bookedAt);
-    return this.findById(Number(result.lastInsertRowid))!;
+    const insert = this.db.prepare(
+      `INSERT INTO bookings (user_id, event_id, tickets, total_price_cents, booked_at, ticket_code)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    // A collision is astronomically unlikely, but retrying keeps the unique index from ever surfacing as a 500.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const result = insert.run(
+          input.userId,
+          input.eventId,
+          input.tickets,
+          input.totalPriceCents,
+          input.bookedAt,
+          generateTicketCode(),
+        );
+        return this.findById(Number(result.lastInsertRowid))!;
+      } catch (err) {
+        const duplicateCode = String((err as Error).message).includes('bookings.ticket_code');
+        if (!duplicateCode || attempt >= 5) throw err;
+      }
+    }
   }
 
   findById(id: number): BookingWithEvent | undefined {
@@ -85,6 +115,37 @@ export class BookingRepository {
       | BookingRow
       | undefined;
     return row && toBooking(row);
+  }
+
+  findByTicketCode(code: string): BookingWithEvent | undefined {
+    const row = this.db.prepare(`${SELECT_WITH_EVENT} WHERE b.ticket_code = ?`).get(code) as
+      | BookingRow
+      | undefined;
+    return row && toBooking(row);
+  }
+
+  markCheckedIn(id: number, checkedInAt: string): void {
+    this.db.prepare('UPDATE bookings SET checked_in_at = ? WHERE id = ?').run(checkedInAt, id);
+  }
+
+  /** Confirmed bookings and tickets for an event, and how many have been admitted. */
+  attendance(eventId: number): Attendance {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS bookings,
+                COUNT(checked_in_at) AS checked_in_bookings,
+                COALESCE(SUM(tickets), 0) AS tickets_booked,
+                COALESCE(SUM(CASE WHEN checked_in_at IS NOT NULL THEN tickets END), 0) AS tickets_checked_in
+         FROM bookings WHERE event_id = ? AND status = 'confirmed'`,
+      )
+      .get(eventId) as Record<string, number>;
+    return {
+      eventId,
+      bookings: row.bookings,
+      checkedInBookings: row.checked_in_bookings,
+      ticketsBooked: row.tickets_booked,
+      ticketsCheckedIn: row.tickets_checked_in,
+    };
   }
 
   listByUser(userId: number): BookingWithEvent[] {

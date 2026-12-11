@@ -14,7 +14,8 @@ const hasStarted = (startsAt: string, now: Date) => new Date(startsAt) <= now;
 
 export const toBookingView = (booking: BookingWithEvent, now: Date): BookingView => ({
   ...booking,
-  cancellable: booking.status === 'confirmed' && !hasStarted(booking.event.startsAt, now),
+  cancellable:
+    booking.status === 'confirmed' && booking.checkedInAt === null && !hasStarted(booking.event.startsAt, now),
 });
 
 /**
@@ -83,6 +84,9 @@ export class BookingService {
       }
       if (booking.status === 'cancelled') {
         throw new ConflictError('This booking is already cancelled');
+      }
+      if (booking.checkedInAt) {
+        throw new ConflictError('This ticket has already been checked in and can no longer be cancelled');
       }
       if (this.hasStarted(booking.event.startsAt)) {
         throw new ValidationError('This event has already started; the booking can no longer be cancelled');

@@ -11,10 +11,12 @@ import { BookingRepository } from './repositories/bookingRepository.js';
 import { BookingService } from './services/bookingService.js';
 import { WaitlistRepository } from './repositories/waitlistRepository.js';
 import { WaitlistService } from './services/waitlistService.js';
+import { CheckInService } from './services/checkInService.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
 import { bookingRoutes, eventBookingRoutes } from './routes/bookingRoutes.js';
 import { eventWaitlistRoutes, waitlistRoutes } from './routes/waitlistRoutes.js';
+import { checkInRoutes, eventAttendanceRoutes } from './routes/checkInRoutes.js';
 import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -44,6 +46,7 @@ export function createApp({
   const bookingRepository = new BookingRepository(db);
   const waitlist = new WaitlistService(db, eventRepository, new WaitlistRepository(db), bookingRepository, now);
   const bookings = new BookingService(db, eventRepository, bookingRepository, now, waitlist);
+  const checkIns = new CheckInService(db, bookingRepository, eventRepository, users, now);
   const requireAuth = authenticate(tokens, users);
   // Lazily expire overdue seat holds before anything reads or changes seats.
   const sweepHolds: express.RequestHandler = (_req, _res, next) => {
@@ -66,9 +69,11 @@ export function createApp({
     eventRoutes(events),
     eventBookingRoutes(bookings),
     eventWaitlistRoutes(waitlist),
+    eventAttendanceRoutes(checkIns),
   );
   app.use('/api/bookings', protectedApi, bookingRoutes(bookings));
   app.use('/api/waitlist', protectedApi, waitlistRoutes(waitlist));
+  app.use('/api/check-in', requireAuth, checkInRoutes(checkIns));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
