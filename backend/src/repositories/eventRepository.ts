@@ -152,6 +152,19 @@ export class EventRepository {
     return this.findById(id);
   }
 
+  /**
+   * Atomically changes the seat count by `delta` (negative to take seats).
+   * Returns false, changing nothing, if that would make seats negative.
+   */
+  adjustSeats(id: number, delta: number): boolean {
+    const result = this.db
+      .prepare(
+        'UPDATE events SET seats_available = seats_available + ? WHERE id = ? AND seats_available + ? >= 0',
+      )
+      .run(delta, id, delta);
+    return Number(result.changes) > 0;
+  }
+
   delete(id: number): boolean {
     return Number(this.db.prepare('DELETE FROM events WHERE id = ?').run(id).changes) > 0;
   }

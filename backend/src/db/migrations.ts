@@ -24,4 +24,16 @@ export const migrations: string[] = [
      created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
    );
    CREATE INDEX idx_events_starts_at ON events (starts_at);`,
+  `CREATE TABLE bookings (
+     id                INTEGER PRIMARY KEY AUTOINCREMENT,
+     user_id           INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     event_id          INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+     tickets           INTEGER NOT NULL CHECK (tickets >= 1),
+     total_price_cents INTEGER NOT NULL CHECK (total_price_cents >= 0),
+     status            TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),
+     booked_at         TEXT NOT NULL,
+     cancelled_at      TEXT
+   );
+   CREATE INDEX idx_bookings_user ON bookings (user_id, booked_at);
+   CREATE INDEX idx_bookings_event ON bookings (event_id);`,
 ];
