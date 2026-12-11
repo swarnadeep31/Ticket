@@ -80,6 +80,7 @@ describe('Digital stubs and door check-in', () => {
 
       expect(res.status).toBe(409);
       expect(res.body.error).toMatch(/already checked in/i);
+      expect(res.body.details).toEqual({ checkedInAt: hoursFromStart(-1).toISOString() });
     });
 
     it('refuses cancelled bookings', async () => {
@@ -101,6 +102,7 @@ describe('Digital stubs and door check-in', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toMatch(/check-in opens/i);
+      expect(res.body.details).toEqual({ opensAt: hoursFromStart(-6).toISOString() });
     });
 
     it('closes check-in 12 hours after the start', async () => {

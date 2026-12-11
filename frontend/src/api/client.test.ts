@@ -27,4 +27,12 @@ describe('apiRequest', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 409, message: 'Event code already exists' });
   });
+
+  it('exposes structured error details when the server sends them', async () => {
+    mockFetch({ 'POST /api/check-in': () => ({ status: 409, body: { error: 'Nope', details: { checkedInAt: 'x' } } }) });
+
+    const error = await apiRequest('/api/check-in', { method: 'POST', body: {} }).catch((e) => e);
+
+    expect(error.details).toEqual({ checkedInAt: 'x' });
+  });
 });

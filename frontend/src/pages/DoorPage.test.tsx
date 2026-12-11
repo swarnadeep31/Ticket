@@ -29,16 +29,21 @@ describe('DoorPage', () => {
     expect(screen.getByLabelText(/ticket code/i)).toHaveValue('');
   });
 
-  it('shows why a ticket was refused', async () => {
+  it('shows why a ticket was refused, with the first scan in local time', async () => {
+    const checkedInAt = '2030-03-01T18:40:00.000Z';
     mockFetch({
-      'POST /api/check-in': () => ({ status: 409, body: { error: 'This ticket was already checked in at 18:40 UTC' } }),
+      'POST /api/check-in': () => ({
+        status: 409,
+        body: { error: 'This ticket was already checked in', details: { checkedInAt } },
+      }),
     });
     renderSignedIn(<DoorPage />, 'admin');
 
     await userEvent.type(screen.getByLabelText(/ticket code/i), 'STB-7KQ2-M9XD');
     await userEvent.click(screen.getByRole('button', { name: /admit/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/already checked in/i);
+    const localTime = new Date(checkedInAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Already checked in at ${localTime}`);
   });
 
   it('keeps a log of recent scans', async () => {
