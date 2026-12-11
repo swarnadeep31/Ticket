@@ -4,7 +4,11 @@ import type { Database } from './db/database.js';
 import { UserRepository } from './repositories/userRepository.js';
 import { TokenService } from './services/tokenService.js';
 import { AuthService } from './services/authService.js';
+import { EventRepository } from './repositories/eventRepository.js';
+import { EventService } from './services/eventService.js';
 import { authRoutes } from './routes/authRoutes.js';
+import { eventRoutes } from './routes/eventRoutes.js';
+import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 export interface AppDependencies {
@@ -17,10 +21,18 @@ export interface AppDependencies {
 }
 
 /** Composition root: wires repositories, services and routes together. */
-export function createApp({ db, jwtSecret, corsOrigin }: AppDependencies): Express {
+export function createApp({
+  db,
+  jwtSecret,
+  jwtExpiresIn,
+  corsOrigin,
+  now = () => new Date(),
+}: AppDependencies): Express {
   const users = new UserRepository(db);
-  const tokens = new TokenService(jwtSecret);
+  const tokens = new TokenService(jwtSecret, jwtExpiresIn as never);
   const auth = new AuthService(users, tokens);
+  const events = new EventService(new EventRepository(db), now);
+  const requireAuth = authenticate(tokens, users);
 
   const app = express();
   app.use(cors(corsOrigin ? { origin: corsOrigin } : undefined));
@@ -30,6 +42,7 @@ export function createApp({ db, jwtSecret, corsOrigin }: AppDependencies): Expre
     res.json({ status: 'ok' });
   });
   app.use('/api/auth', authRoutes(auth));
+  app.use('/api/events', requireAuth, eventRoutes(events));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
