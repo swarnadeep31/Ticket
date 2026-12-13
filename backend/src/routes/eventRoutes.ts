@@ -14,29 +14,29 @@ export function eventRoutes(events: EventService): Router {
   const router = Router();
   const eventId = (raw: unknown) => validate(idParamSchema, raw);
 
-  router.get('/', (_req, res) => {
-    res.json(events.listUpcoming());
+  router.get('/', async (_req, res) => {
+    res.json(await events.listUpcoming());
   });
 
   // Registered before '/:id' so "search" is not treated as an id.
-  router.get('/search', (req, res) => {
-    res.json(events.search(validate(searchEventsSchema, req.query)));
+  router.get('/search', async (req, res) => {
+    res.json(await events.search(validate(searchEventsSchema, req.query)));
   });
 
-  router.get('/:id', (req, res) => {
-    res.json(events.getById(eventId(req.params.id)));
+  router.get('/:id', async (req, res) => {
+    res.json(await events.getById(eventId(req.params.id)));
   });
 
-  router.post('/', requireHost, (req, res) => {
-    res.status(201).json(events.create(validate(createEventSchema, req.body), currentUser(req)));
+  router.post('/', requireHost, async (req, res) => {
+    res.status(201).json(await events.create(validate(createEventSchema, req.body), currentUser(req)));
   });
 
-  router.put('/:id', requireHost, (req, res) => {
-    res.json(events.update(eventId(req.params.id), validate(updateEventSchema, req.body), currentUser(req)));
+  router.put('/:id', requireHost, async (req, res) => {
+    res.json(await events.update(eventId(req.params.id), validate(updateEventSchema, req.body), currentUser(req)));
   });
 
-  router.delete('/:id', requireHost, (req, res) => {
-    events.delete(eventId(req.params.id), currentUser(req));
+  router.delete('/:id', requireHost, async (req, res) => {
+    await events.delete(eventId(req.params.id), currentUser(req));
     res.status(204).end();
   });
 
@@ -47,8 +47,8 @@ export function eventRoutes(events: EventService): Router {
 export function hostRoutes(events: EventService): Router {
   const router = Router();
 
-  router.get('/events', requireHost, (req, res) => {
-    res.json(events.listHosted(currentUser(req)));
+  router.get('/events', requireHost, async (req, res) => {
+    res.json(await events.listHosted(currentUser(req)));
   });
 
   return router;

@@ -34,7 +34,7 @@ describe('Seat Relay waitlist', () => {
     request(ctx.app).post(`/api/bookings/${bookingId}/cancel`).set(auth(token));
 
   beforeEach(async () => {
-    ctx = buildTestApp(START);
+    ctx = await buildTestApp(START);
     admin = await createAdminAndLogin(ctx);
     alice = await registerAndLogin(ctx.app, { name: 'Alice', email: 'alice@example.com', password: 'Password1!' });
     bob = await registerAndLogin(ctx.app, { name: 'Bob', email: 'bob@example.com', password: 'Password1!' });

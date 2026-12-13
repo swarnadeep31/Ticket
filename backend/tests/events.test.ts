@@ -13,7 +13,7 @@ describe('Events API', () => {
     request(ctx.app).post('/api/events').set(auth(adminToken)).send(eventPayload(overrides));
 
   beforeEach(async () => {
-    ctx = buildTestApp();
+    ctx = await buildTestApp();
     adminToken = await createAdminAndLogin(ctx);
     userToken = await registerAndLogin(ctx.app);
   });
@@ -30,7 +30,7 @@ describe('Events API', () => {
     });
 
     it('rejects a token for a user that no longer exists with 401', async () => {
-      ctx.db.exec('DELETE FROM users');
+      await ctx.db.collection('users').deleteMany({});
       const res = await request(ctx.app).get('/api/events').set(auth(userToken));
       expect(res.status).toBe(401);
     });

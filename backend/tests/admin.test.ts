@@ -17,7 +17,7 @@ describe('Admin panel', () => {
   const seatsLeft = async () => (await request(ctx.app).get(`/api/events/${eventId}`).set(auth(admin))).body.seatsAvailable;
 
   beforeEach(async () => {
-    ctx = buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
+    ctx = await buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
     admin = await createAdminAndLogin(ctx);
     host = await registerAndLogin(ctx.app, { name: 'Hana Host', email: 'hana@example.com', password: 'Password1!', role: 'owner' });
     fan = await registerAndLogin(ctx.app, { name: 'Fran Fan', email: 'fran@example.com', password: 'Password1!' });

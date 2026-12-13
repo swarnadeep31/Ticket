@@ -1,4 +1,4 @@
-import type { Database } from '../db/database.js';
+import { COLLECTIONS, type Database } from '../db/database.js';
 import { fromCents } from '../money.js';
 
 export type WalletTransactionType = 'top_up' | 'purchase' | 'refund';
@@ -14,24 +14,25 @@ export interface WalletTransaction {
   createdAt: string;
 }
 
-interface TransactionRow {
-  id: number;
+interface TransactionDocument {
+  _id: number;
+  userId: number;
   type: WalletTransactionType;
-  amount_cents: number;
-  balance_after_cents: number;
+  amountCents: number;
+  balanceAfterCents: number;
   description: string;
-  booking_id: number | null;
-  created_at: string;
+  bookingId: number | null;
+  createdAt: string;
 }
 
-const toTransaction = (row: TransactionRow): WalletTransaction => ({
-  id: row.id,
-  type: row.type,
-  amount: fromCents(row.amount_cents),
-  balanceAfter: fromCents(row.balance_after_cents),
-  description: row.description,
-  bookingId: row.booking_id,
-  createdAt: row.created_at,
+const toTransaction = (doc: TransactionDocument): WalletTransaction => ({
+  id: doc._id,
+  type: doc.type,
+  amount: fromCents(doc.amountCents),
+  balanceAfter: fromCents(doc.balanceAfterCents),
+  description: doc.description,
+  bookingId: doc.bookingId,
+  createdAt: doc.createdAt,
 });
 
 export interface LedgerEntry {
@@ -44,55 +45,59 @@ export interface LedgerEntry {
   createdAt: string;
 }
 
-/** Wallet balances (on the users table) and the append-only ledger of movements. */
+/** Wallet balances (on user documents) and the append-only ledger of movements. */
 export class WalletRepository {
   constructor(private readonly db: Database) {}
 
-  balanceCents(userId: number): number {
-    const row = this.db.prepare('SELECT wallet_balance_cents AS cents FROM users WHERE id = ?').get(userId) as
-      | { cents: number }
-      | undefined;
-    return row?.cents ?? 0;
+  private get users() {
+    return this.db.collection<{ _id: number; walletBalanceCents: number }>(COLLECTIONS.users);
+  }
+
+  private get ledger() {
+    return this.db.collection<TransactionDocument>(COLLECTIONS.wallet);
+  }
+
+  async balanceCents(userId: number): Promise<number> {
+    const user = await this.users.findOne({ _id: userId }, { projection: { walletBalanceCents: 1 }, ...this.db.options() });
+    return user?.walletBalanceCents ?? 0;
   }
 
   /**
    * Applies a signed movement and records it. Returns null, changing nothing,
    * if a debit would take the balance below zero. Call inside a transaction.
    */
-  apply(entry: LedgerEntry): WalletTransaction | null {
-    const updated = this.db
-      .prepare(
-        `UPDATE users SET wallet_balance_cents = wallet_balance_cents + ?
-         WHERE id = ? AND wallet_balance_cents + ? >= 0`,
-      )
-      .run(entry.amountCents, entry.userId, entry.amountCents);
-    if (Number(updated.changes) === 0) return null;
+  async apply(entry: LedgerEntry): Promise<WalletTransaction | null> {
+    const user = await this.users.findOneAndUpdate(
+      { _id: entry.userId, walletBalanceCents: { $gte: -entry.amountCents } },
+      { $inc: { walletBalanceCents: entry.amountCents } },
+      { returnDocument: 'after', ...this.db.options() },
+    );
+    if (!user) return null;
 
-    const result = this.db
-      .prepare(
-        `INSERT INTO wallet_transactions
-           (user_id, type, amount_cents, balance_after_cents, description, booking_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        entry.userId,
-        entry.type,
-        entry.amountCents,
-        this.balanceCents(entry.userId),
-        entry.description,
-        entry.bookingId ?? null,
-        entry.createdAt,
-      );
-    const row = this.db
-      .prepare('SELECT * FROM wallet_transactions WHERE id = ?')
-      .get(Number(result.lastInsertRowid)) as unknown as TransactionRow;
-    return toTransaction(row);
+    const doc: TransactionDocument = {
+      _id: await this.db.nextId(COLLECTIONS.wallet),
+      userId: entry.userId,
+      type: entry.type,
+      amountCents: entry.amountCents,
+      balanceAfterCents: user.walletBalanceCents,
+      description: entry.description,
+      bookingId: entry.bookingId ?? null,
+      createdAt: entry.createdAt,
+    };
+    await this.ledger.insertOne(doc, this.db.options());
+    return toTransaction(doc);
   }
 
-  history(userId: number, limit = 50): WalletTransaction[] {
-    const rows = this.db
-      .prepare('SELECT * FROM wallet_transactions WHERE user_id = ? ORDER BY id DESC LIMIT ?')
-      .all(userId, limit) as unknown as TransactionRow[];
-    return rows.map(toTransaction);
+  async history(userId: number, limit = 50): Promise<WalletTransaction[]> {
+    const docs = await this.ledger.find({ userId }, { sort: { _id: -1 }, limit, ...this.db.options() }).toArray();
+    return docs.map(toTransaction);
+  }
+
+  /** Demo money currently held across every wallet. */
+  async totalBalanceCents(): Promise<number> {
+    const [row] = await this.users
+      .aggregate<{ cents: number }>([{ $group: { _id: null, cents: { $sum: '$walletBalanceCents' } } }], this.db.options())
+      .toArray();
+    return row?.cents ?? 0;
   }
 }

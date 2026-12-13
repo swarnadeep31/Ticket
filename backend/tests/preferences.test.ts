@@ -13,7 +13,7 @@ describe('Preferences and "Picked for you"', () => {
   const codes = (events: { code: string }[]) => events.map((e) => e.code);
 
   beforeEach(async () => {
-    ctx = buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
+    ctx = await buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
     admin = await createAdminAndLogin(ctx);
   });
 

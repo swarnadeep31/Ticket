@@ -7,8 +7,8 @@ const validUser = { name: 'Alice', email: 'alice@example.com', password: 'Passwo
 
 describe('POST /api/auth/register', () => {
   let ctx: TestContext;
-  beforeEach(() => {
-    ctx = buildTestApp();
+  beforeEach(async () => {
+    ctx = await buildTestApp();
   });
 
   it('creates a user and returns it without the password', async () => {
@@ -61,7 +61,7 @@ describe('POST /api/auth/register', () => {
 describe('POST /api/auth/login', () => {
   let ctx: TestContext;
   beforeEach(async () => {
-    ctx = buildTestApp();
+    ctx = await buildTestApp();
     await request(ctx.app).post('/api/auth/register').send(validUser);
   });
 

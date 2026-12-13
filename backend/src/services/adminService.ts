@@ -5,6 +5,7 @@ import type { BookingRepository } from '../repositories/bookingRepository.js';
 import type { EventRepository, EventWithStats } from '../repositories/eventRepository.js';
 import type { Actor, Role, UserRepository } from '../repositories/userRepository.js';
 import type { WaitlistRepository } from '../repositories/waitlistRepository.js';
+import type { WalletRepository } from '../repositories/walletRepository.js';
 import { toPublic } from './authService.js';
 import type { SeatReleaseHandler, WaitlistService } from './waitlistService.js';
 
@@ -54,105 +55,79 @@ export class AdminService {
     private readonly events: EventRepository,
     private readonly bookings: BookingRepository,
     private readonly waitlistEntries: WaitlistRepository,
+    private readonly wallets: WalletRepository,
     private readonly waitlist: WaitlistService & SeatReleaseHandler,
     private readonly now: () => Date,
   ) {}
 
-  overview(): SiteOverview {
-    const one = <T>(sql: string, ...params: string[]) => this.db.prepare(sql).get(...params) as T;
-    const roles = this.db.prepare('SELECT role, COUNT(*) AS n FROM users GROUP BY role').all() as unknown as {
-      role: Role;
-      n: number;
-    }[];
+  async overview(): Promise<SiteOverview> {
+    const accounts = await this.users.listDocuments();
     const byRole = { user: 0, owner: 0, admin: 0 } as Record<Role, number>;
-    for (const { role, n } of roles) byRole[role] = n;
-
-    const now = this.now().toISOString();
-    const events = one<{ total: number; upcoming: number }>(
-      'SELECT COUNT(*) AS total, COALESCE(SUM(starts_at > ?), 0) AS upcoming FROM events',
-      now,
-    );
-    const bookings = one<{ confirmed: number; cancelled: number; tickets: number; revenue: number }>(
-      `SELECT COALESCE(SUM(status = 'confirmed'), 0) AS confirmed,
-              COALESCE(SUM(status = 'cancelled'), 0) AS cancelled,
-              COALESCE(SUM(CASE WHEN status = 'confirmed' THEN tickets END), 0) AS tickets,
-              COALESCE(SUM(CASE WHEN status = 'confirmed' THEN total_price_cents END), 0) AS revenue
-       FROM bookings`,
-    );
-    const wallets = one<{ cents: number }>('SELECT COALESCE(SUM(wallet_balance_cents), 0) AS cents FROM users');
+    for (const account of accounts) byRole[account.role] += 1;
+    const events = await this.events.counts(this.now());
+    const bookings = await this.bookings.totals();
 
     return {
-      users: { total: byRole.user + byRole.owner + byRole.admin, ...byRole },
+      users: { total: accounts.length, ...byRole },
       events: { total: events.total, upcoming: events.upcoming, past: events.total - events.upcoming },
       bookings: { confirmed: bookings.confirmed, cancelled: bookings.cancelled },
       ticketsSold: bookings.tickets,
-      revenue: fromCents(bookings.revenue),
-      walletBalances: fromCents(wallets.cents),
+      revenue: fromCents(bookings.revenueCents),
+      walletBalances: fromCents(await this.wallets.totalBalanceCents()),
     };
   }
 
-  listUsers(): AdminUserRow[] {
-    const rows = this.db
-      .prepare(
-        `SELECT u.id, u.name, u.email, u.role, u.created_at, u.wallet_balance_cents,
-                (SELECT COUNT(*) FROM bookings b WHERE b.user_id = u.id AND b.status = 'confirmed') AS bookings,
-                (SELECT COUNT(*) FROM events e WHERE e.owner_id = u.id) AS events_hosted
-         FROM users u ORDER BY u.id`,
-      )
-      .all() as unknown as {
-      id: number;
-      name: string;
-      email: string;
-      role: Role;
-      created_at: string;
-      wallet_balance_cents: number;
-      bookings: number;
-      events_hosted: number;
-    }[];
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      email: r.email,
-      role: r.role,
-      walletBalance: fromCents(r.wallet_balance_cents),
-      bookings: r.bookings,
-      eventsHosted: r.events_hosted,
-      createdAt: r.created_at,
+  async listUsers(): Promise<AdminUserRow[]> {
+    const accounts = await this.users.listDocuments();
+    const bookings = await this.bookings.confirmedCountByUser();
+    const hosted = new Map<number, number>();
+    for (const event of await this.events.listWithStats()) {
+      if (event.ownerId !== null) hosted.set(event.ownerId, (hosted.get(event.ownerId) ?? 0) + 1);
+    }
+    return accounts.map((u) => ({
+      id: u._id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      walletBalance: fromCents(u.walletBalanceCents),
+      bookings: bookings.get(u._id) ?? 0,
+      eventsHosted: hosted.get(u._id) ?? 0,
+      createdAt: u.createdAt,
     }));
   }
 
-  listEvents(): EventWithStats[] {
+  listEvents(): Promise<EventWithStats[]> {
     return this.events.listWithStats();
   }
 
-  listBookings(limit = 200): AdminBookingRow[] {
-    const rows = this.db
-      .prepare(
-        `SELECT b.id, b.ticket_code, b.tickets, b.total_price_cents, b.status, b.booked_at, b.checked_in_at,
-                u.id AS user_id, u.name AS user_name, u.email AS user_email,
-                e.id AS event_id, e.code AS event_code, e.name AS event_name, e.starts_at AS event_starts_at
-         FROM bookings b JOIN users u ON u.id = b.user_id JOIN events e ON e.id = b.event_id
-         ORDER BY b.booked_at DESC, b.id DESC LIMIT ?`,
-      )
-      .all(limit) as unknown as Record<string, never>[];
-    return rows.map((r) => ({
-      id: r.id,
-      ticketCode: r.ticket_code,
-      tickets: r.tickets,
-      totalPrice: fromCents(r.total_price_cents),
-      status: r.status,
-      bookedAt: r.booked_at,
-      checkedInAt: r.checked_in_at,
-      user: { id: r.user_id, name: r.user_name, email: r.user_email },
-      event: { id: r.event_id, code: r.event_code, name: r.event_name, startsAt: r.event_starts_at },
-    }));
+  async listBookings(limit = 200): Promise<AdminBookingRow[]> {
+    const docs = await this.bookings.listRecentDocuments(limit);
+    const events = await this.events.findByIds([...new Set(docs.map((d) => d.eventId))]);
+    const people = new Map((await this.users.listDocuments()).map((u) => [u._id, u]));
+    return docs
+      .filter((d) => events.has(d.eventId) && people.has(d.userId))
+      .map((d) => {
+        const event = events.get(d.eventId)!;
+        const user = people.get(d.userId)!;
+        return {
+          id: d._id,
+          ticketCode: d.ticketCode,
+          tickets: d.tickets,
+          totalPrice: fromCents(d.totalPriceCents),
+          status: d.status,
+          bookedAt: d.bookedAt,
+          checkedInAt: d.checkedInAt,
+          user: { id: user._id, name: user.name, email: user.email },
+          event: { id: event.id, code: event.code, name: event.name, startsAt: event.startsAt },
+        };
+      });
   }
 
-  changeRole(actor: Actor, userId: number, role: Role) {
+  async changeRole(actor: Actor, userId: number, role: Role) {
     if (userId === actor.id) throw new ValidationError('You cannot change your own role');
-    this.requireUser(userId);
-    this.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, userId);
-    return toPublic(this.requireUser(userId));
+    await this.requireUser(userId);
+    await this.users.setRole(userId, role);
+    return toPublic(await this.requireUser(userId));
   }
 
   /**
@@ -160,26 +135,26 @@ export class AdminService {
    * any seats held for them are released, so the seats go back to the
    * waitlist or public pool. Events they hosted remain, without an owner.
    */
-  deleteUser(actor: Actor, userId: number): void {
-    if (userId === actor.id) throw new ValidationError('You cannot delete your own account');
-    inTransaction(this.db, () => {
-      this.requireUser(userId);
+  deleteUser(actor: Actor, userId: number): Promise<void> {
+    if (userId === actor.id) return Promise.reject(new ValidationError('You cannot delete your own account'));
+    return inTransaction(this.db, async () => {
+      await this.requireUser(userId);
       const now = this.now();
-      for (const entry of this.waitlistEntries.listActiveByUser(userId, now)) {
-        this.waitlist.leave(userId, entry.eventId);
+      for (const entry of await this.waitlistEntries.listActiveByUser(userId, now)) {
+        await this.waitlist.leave(userId, entry.eventId);
       }
-      for (const booking of this.bookings.listByUser(userId)) {
+      for (const booking of await this.bookings.listByUser(userId)) {
         if (booking.status !== 'confirmed' || new Date(booking.event.startsAt) <= now) continue;
-        this.bookings.markCancelled(booking.id, now.toISOString());
-        this.events.adjustSeats(booking.eventId, booking.tickets);
-        this.waitlist.allocate(booking.eventId);
+        await this.bookings.markCancelled(booking.id, now.toISOString());
+        await this.events.adjustSeats(booking.eventId, booking.tickets);
+        await this.waitlist.allocate(booking.eventId);
       }
-      this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+      await this.users.delete(userId);
     });
   }
 
-  private requireUser(userId: number) {
-    const user = this.users.findById(userId);
+  private async requireUser(userId: number) {
+    const user = await this.users.findById(userId);
     if (!user) throw new NotFoundError(`User ${userId} not found`);
     return user;
   }

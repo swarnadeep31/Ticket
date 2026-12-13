@@ -22,12 +22,12 @@ declare global {
  * The user is re-loaded so deleted accounts and role changes take effect immediately.
  */
 export function authenticate(tokens: TokenService, users: UserRepository): RequestHandler {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     const [scheme, token] = (req.headers.authorization ?? '').split(' ');
     if (scheme !== 'Bearer' || !token) throw new UnauthorizedError();
 
     const { userId } = tokens.verify(token);
-    const user = users.findById(userId);
+    const user = await users.findById(userId);
     if (!user) throw new UnauthorizedError('Account no longer exists');
 
     req.user = { id: user.id, role: user.role };

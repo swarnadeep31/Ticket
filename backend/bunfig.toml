@@ -1,5 +1,6 @@
 # Bun's built-in test runner settings (`bun test`).
 [test]
+preload = ["./tests/setup/mongo.ts"]
 coverageSkipTestFiles = true
 coverageReporter = ["text", "lcov"]
 coverageDir = "coverage"

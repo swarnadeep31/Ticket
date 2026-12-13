@@ -1,7 +1,8 @@
-import type { Database } from '../db/database.js';
+import { COLLECTIONS, type Database } from '../db/database.js';
 import { fromCents } from '../money.js';
-import type { Event } from './eventRepository.js';
+import type { Event, EventRepository } from './eventRepository.js';
 import { generateTicketCode } from '../services/ticketCode.js';
+import type { Filter } from 'mongodb';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 
@@ -32,143 +33,176 @@ export interface BookingWithEvent extends Booking {
   event: Pick<Event, 'id' | 'code' | 'name' | 'venue' | 'category' | 'startsAt'>;
 }
 
-interface BookingRow {
-  id: number;
-  user_id: number;
-  event_id: number;
+export interface BookingDocument {
+  _id: number;
+  userId: number;
+  eventId: number;
   tickets: number;
-  total_price_cents: number;
+  totalPriceCents: number;
   status: BookingStatus;
-  booked_at: string;
-  cancelled_at: string | null;
-  ticket_code: string;
-  checked_in_at: string | null;
-  event_code: string;
-  event_name: string;
-  event_venue: string;
-  event_category: Event['category'];
-  event_starts_at: string;
+  bookedAt: string;
+  cancelledAt: string | null;
+  ticketCode: string;
+  checkedInAt: string | null;
 }
 
-const toBooking = (row: BookingRow): BookingWithEvent => ({
-  id: row.id,
-  userId: row.user_id,
-  eventId: row.event_id,
-  tickets: row.tickets,
-  totalPrice: fromCents(row.total_price_cents),
-  status: row.status,
-  bookedAt: row.booked_at,
-  cancelledAt: row.cancelled_at,
-  ticketCode: row.ticket_code,
-  checkedInAt: row.checked_in_at,
+const toBooking = (doc: BookingDocument, event: Event): BookingWithEvent => ({
+  id: doc._id,
+  userId: doc.userId,
+  eventId: doc.eventId,
+  tickets: doc.tickets,
+  totalPrice: fromCents(doc.totalPriceCents),
+  status: doc.status,
+  bookedAt: doc.bookedAt,
+  cancelledAt: doc.cancelledAt,
+  ticketCode: doc.ticketCode,
+  checkedInAt: doc.checkedInAt,
   event: {
-    id: row.event_id,
-    code: row.event_code,
-    name: row.event_name,
-    venue: row.event_venue,
-    category: row.event_category,
-    startsAt: row.event_starts_at,
+    id: event.id,
+    code: event.code,
+    name: event.name,
+    venue: event.venue,
+    category: event.category,
+    startsAt: event.startsAt,
   },
 });
 
-const SELECT_WITH_EVENT = `
-  SELECT b.*, e.code AS event_code, e.name AS event_name, e.venue AS event_venue,
-         e.category AS event_category, e.starts_at AS event_starts_at
-  FROM bookings b JOIN events e ON e.id = b.event_id`;
+const NEWEST_FIRST = { bookedAt: -1, _id: -1 } as const;
 
 /** Persistence for ticket bookings. */
 export class BookingRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly events: EventRepository,
+  ) {}
 
-  create(input: {
+  private get bookings() {
+    return this.db.collection<BookingDocument>(COLLECTIONS.bookings);
+  }
+
+  async create(input: {
     userId: number;
     eventId: number;
     tickets: number;
     totalPriceCents: number;
     bookedAt: string;
-  }): BookingWithEvent {
-    const insert = this.db.prepare(
-      `INSERT INTO bookings (user_id, event_id, tickets, total_price_cents, booked_at, ticket_code)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    );
-    // A collision is astronomically unlikely, but retrying keeps the unique index from ever surfacing as a 500.
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const result = insert.run(
-          input.userId,
-          input.eventId,
-          input.tickets,
-          input.totalPriceCents,
-          input.bookedAt,
-          generateTicketCode(),
-        );
-        return this.findById(Number(result.lastInsertRowid))!;
-      } catch (err) {
-        const duplicateCode = String((err as Error).message).includes('bookings.ticket_code');
-        if (!duplicateCode || attempt >= 5) throw err;
+  }): Promise<BookingWithEvent> {
+    const doc: BookingDocument = {
+      _id: await this.db.nextId(COLLECTIONS.bookings),
+      userId: input.userId,
+      eventId: input.eventId,
+      tickets: input.tickets,
+      totalPriceCents: input.totalPriceCents,
+      status: 'confirmed',
+      bookedAt: input.bookedAt,
+      cancelledAt: null,
+      ticketCode: await this.unusedTicketCode(),
+      checkedInAt: null,
+    };
+    await this.bookings.insertOne(doc, this.db.options());
+    return (await this.findById(doc._id))!;
+  }
+
+  /**
+   * A collision is astronomically unlikely, but checking first keeps the unique
+   * index from ever failing a booking (which would abort its transaction).
+   */
+  private async unusedTicketCode(): Promise<string> {
+    for (;;) {
+      const code = generateTicketCode();
+      if (!(await this.bookings.findOne({ ticketCode: code }, { projection: { _id: 1 }, ...this.db.options() }))) {
+        return code;
       }
     }
   }
 
-  findById(id: number): BookingWithEvent | undefined {
-    const row = this.db.prepare(`${SELECT_WITH_EVENT} WHERE b.id = ?`).get(id) as
-      | BookingRow
-      | undefined;
-    return row && toBooking(row);
+  async findById(id: number): Promise<BookingWithEvent | undefined> {
+    return (await this.findWithEvents({ _id: id }))[0];
   }
 
-  findByTicketCode(code: string): BookingWithEvent | undefined {
-    const row = this.db.prepare(`${SELECT_WITH_EVENT} WHERE b.ticket_code = ?`).get(code) as
-      | BookingRow
-      | undefined;
-    return row && toBooking(row);
+  async findByTicketCode(code: string): Promise<BookingWithEvent | undefined> {
+    return (await this.findWithEvents({ ticketCode: code }))[0];
   }
 
-  listConfirmedForEvent(eventId: number): BookingWithEvent[] {
-    const rows = this.db
-      .prepare(`${SELECT_WITH_EVENT} WHERE b.event_id = ? AND b.status = 'confirmed' ORDER BY b.id`)
-      .all(eventId) as unknown as BookingRow[];
-    return rows.map(toBooking);
+  listConfirmedForEvent(eventId: number): Promise<BookingWithEvent[]> {
+    return this.findWithEvents({ eventId, status: 'confirmed' }, { _id: 1 });
   }
 
-  markCheckedIn(id: number, checkedInAt: string): void {
-    this.db.prepare('UPDATE bookings SET checked_in_at = ? WHERE id = ?').run(checkedInAt, id);
+  listByUser(userId: number): Promise<BookingWithEvent[]> {
+    return this.findWithEvents({ userId }, NEWEST_FIRST);
   }
 
-  /** Confirmed bookings and tickets for an event, and how many have been admitted. */
-  attendance(eventId: number): Attendance {
-    const row = this.db
-      .prepare(
-        `SELECT COUNT(*) AS bookings,
-                COUNT(checked_in_at) AS checked_in_bookings,
-                COALESCE(SUM(tickets), 0) AS tickets_booked,
-                COALESCE(SUM(CASE WHEN checked_in_at IS NOT NULL THEN tickets END), 0) AS tickets_checked_in
-         FROM bookings WHERE event_id = ? AND status = 'confirmed'`,
-      )
-      .get(eventId) as Record<string, number>;
-    return {
-      eventId,
-      bookings: row.bookings,
-      checkedInBookings: row.checked_in_bookings,
-      ticketsBooked: row.tickets_booked,
-      ticketsCheckedIn: row.tickets_checked_in,
-    };
+  /** Raw documents, newest first, for the admin panel. */
+  listRecentDocuments(limit: number): Promise<BookingDocument[]> {
+    return this.bookings.find({}, { sort: NEWEST_FIRST, limit, ...this.db.options() }).toArray();
   }
 
-  listByUser(userId: number): BookingWithEvent[] {
-    const rows = this.db
-      .prepare(`${SELECT_WITH_EVENT} WHERE b.user_id = ? ORDER BY b.booked_at DESC, b.id DESC`)
-      .all(userId) as unknown as BookingRow[];
-    return rows.map(toBooking);
+  async markCheckedIn(id: number, checkedInAt: string): Promise<void> {
+    await this.bookings.updateOne({ _id: id }, { $set: { checkedInAt } }, this.db.options());
   }
 
   /** Marks a confirmed booking cancelled. Returns false if it was not confirmed. */
-  markCancelled(id: number, cancelledAt: string): boolean {
-    const result = this.db
-      .prepare(
-        `UPDATE bookings SET status = 'cancelled', cancelled_at = ? WHERE id = ? AND status = 'confirmed'`,
+  async markCancelled(id: number, cancelledAt: string): Promise<boolean> {
+    const result = await this.bookings.updateOne(
+      { _id: id, status: 'confirmed' },
+      { $set: { status: 'cancelled', cancelledAt } },
+      this.db.options(),
+    );
+    return result.modifiedCount > 0;
+  }
+
+  /** Confirmed bookings and tickets for an event, and how many have been admitted. */
+  async attendance(eventId: number): Promise<Attendance> {
+    const confirmed = await this.bookings.find({ eventId, status: 'confirmed' }, this.db.options()).toArray();
+    const admitted = confirmed.filter((b) => b.checkedInAt !== null);
+    const tickets = (list: BookingDocument[]) => list.reduce((sum, b) => sum + b.tickets, 0);
+    return {
+      eventId,
+      bookings: confirmed.length,
+      checkedInBookings: admitted.length,
+      ticketsBooked: tickets(confirmed),
+      ticketsCheckedIn: tickets(admitted),
+    };
+  }
+
+  /** Booking totals across the site, for the admin overview. */
+  async totals(): Promise<{ confirmed: number; cancelled: number; tickets: number; revenueCents: number }> {
+    const [row] = await this.bookings
+      .aggregate<{ confirmed: number; cancelled: number; tickets: number; revenueCents: number }>(
+        [
+          {
+            $group: {
+              _id: null,
+              confirmed: { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, 1, 0] } },
+              cancelled: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+              tickets: { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, '$tickets', 0] } },
+              revenueCents: { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, '$totalPriceCents', 0] } },
+            },
+          },
+        ],
+        this.db.options(),
       )
-      .run(cancelledAt, id);
-    return Number(result.changes) > 0;
+      .toArray();
+    return row ?? { confirmed: 0, cancelled: 0, tickets: 0, revenueCents: 0 };
+  }
+
+  /** Confirmed bookings per user, for the admin user list. */
+  async confirmedCountByUser(): Promise<Map<number, number>> {
+    const rows = await this.bookings
+      .aggregate<{ _id: number; n: number }>(
+        [{ $match: { status: 'confirmed' } }, { $group: { _id: '$userId', n: { $sum: 1 } } }],
+        this.db.options(),
+      )
+      .toArray();
+    return new Map(rows.map((r) => [r._id, r.n]));
+  }
+
+  private async findWithEvents(
+    filter: Filter<BookingDocument>,
+    sort: Record<string, 1 | -1> = { _id: 1 },
+  ): Promise<BookingWithEvent[]> {
+    const docs = await this.bookings.find(filter, { sort, ...this.db.options() }).toArray();
+    const events = await this.events.findByIds([...new Set(docs.map((d) => d.eventId))]);
+    return docs.filter((d) => events.has(d.eventId)).map((d) => toBooking(d, events.get(d.eventId)!));
   }
 }

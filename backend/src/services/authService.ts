@@ -24,10 +24,10 @@ export class AuthService {
     role?: 'user' | 'owner';
     preferences?: Preferences;
   }): Promise<AuthResult> {
-    if (this.users.findByEmail(input.email)) {
+    if (await this.users.findByEmail(input.email)) {
       throw new ConflictError('This email is already registered');
     }
-    const user = this.users.create({
+    const user = await this.users.create({
       name: input.name,
       email: input.email,
       passwordHash: await hashPassword(input.password),
@@ -38,7 +38,7 @@ export class AuthService {
   }
 
   async login(input: { email: string; password: string }): Promise<AuthResult> {
-    const user = this.users.findByEmail(input.email);
+    const user = await this.users.findByEmail(input.email);
     // Same message for unknown email and wrong password, to avoid leaking which accounts exist.
     if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
       throw new UnauthorizedError('Invalid email or password');

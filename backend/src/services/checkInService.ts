@@ -27,11 +27,11 @@ export class CheckInService {
   ) {}
 
   /** `ticketCode` must already be in canonical form (see normalizeTicketCode). */
-  checkIn(ticketCode: string, actor: Actor): CheckInResult {
-    return inTransaction(this.db, () => {
-      const booking = this.bookings.findByTicketCode(ticketCode);
+  checkIn(ticketCode: string, actor: Actor): Promise<CheckInResult> {
+    return inTransaction(this.db, async () => {
+      const booking = await this.bookings.findByTicketCode(ticketCode);
       if (!booking) throw new NotFoundError('No ticket matches this code');
-      assertCanManageEvent(this.events.findById(booking.eventId)!, actor);
+      assertCanManageEvent((await this.events.findById(booking.eventId))!, actor);
       if (booking.status === 'cancelled') throw new ValidationError('This booking was cancelled');
       if (booking.checkedInAt) {
         throw new ConflictError(`This ticket was already checked in at ${clockTime(booking.checkedInAt)}`, {
@@ -51,17 +51,17 @@ export class CheckInService {
         throw new ValidationError('Check-in has closed for this event');
       }
 
-      this.bookings.markCheckedIn(booking.id, now.toISOString());
-      const holder = this.users.findById(booking.userId)!;
+      await this.bookings.markCheckedIn(booking.id, now.toISOString());
+      const holder = (await this.users.findById(booking.userId))!;
       return {
-        booking: toBookingView(this.bookings.findById(booking.id)!, now),
+        booking: toBookingView((await this.bookings.findById(booking.id))!, now),
         holder: { name: holder.name, email: holder.email },
       };
     });
   }
 
-  attendance(eventId: number, actor: Actor): Attendance {
-    const event = this.events.findById(eventId);
+  async attendance(eventId: number, actor: Actor): Promise<Attendance> {
+    const event = await this.events.findById(eventId);
     if (!event) throw new NotFoundError(`Event ${eventId} not found`);
     assertCanManageEvent(event, actor);
     return this.bookings.attendance(eventId);

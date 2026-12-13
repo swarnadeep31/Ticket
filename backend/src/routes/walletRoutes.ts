@@ -8,13 +8,13 @@ import { topUpSchema } from '../validation/walletSchemas.js';
 export function walletRoutes(wallet: WalletService): Router {
   const router = Router();
 
-  router.get('/', (req, res) => {
-    res.json(wallet.summary(currentUser(req).id));
+  router.get('/', async (req, res) => {
+    res.json(await wallet.summary(currentUser(req).id));
   });
 
-  router.post('/top-up', (req, res) => {
+  router.post('/top-up', async (req, res) => {
     const { amount } = validate(topUpSchema, req.body);
-    res.status(201).json(wallet.topUp(currentUser(req).id, amount));
+    res.status(201).json(await wallet.topUp(currentUser(req).id, amount));
   });
 
   return router;

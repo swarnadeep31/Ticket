@@ -12,7 +12,7 @@ describe('GET /api/events/search', () => {
   const codes = (body: { code: string }[]) => body.map((e) => e.code);
 
   beforeEach(async () => {
-    ctx = buildTestApp();
+    ctx = await buildTestApp();
     token = await createAdminAndLogin(ctx);
     const seed = [
       eventPayload({ code: 'JAZZ', name: 'Smooth Jazz Evening', venue: 'Blue Note Hall', category: 'concert', startsAt: '2030-02-10T19:00:00.000Z', ticketPrice: 30 }),

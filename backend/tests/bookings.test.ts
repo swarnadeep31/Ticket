@@ -19,7 +19,7 @@ describe('Bookings', () => {
     request(ctx.app).post(`/api/bookings/${bookingId}/cancel`).set(auth(token));
 
   beforeEach(async () => {
-    ctx = buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
+    ctx = await buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
     adminToken = await createAdminAndLogin(ctx);
     aliceToken = await registerAndLogin(ctx.app);
     bobToken = await registerAndLogin(ctx.app, { name: 'Bob', email: 'bob@example.com', password: 'Password1!' });

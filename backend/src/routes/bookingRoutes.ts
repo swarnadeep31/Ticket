@@ -9,15 +9,15 @@ import { addSeatsSchema, bookTicketsSchema } from '../validation/bookingSchemas.
 export function eventBookingRoutes(bookings: BookingService): Router {
   const router = Router();
 
-  router.post('/:id/book', (req, res) => {
+  router.post('/:id/book', async (req, res) => {
     const { tickets } = validate(bookTicketsSchema, req.body);
     const eventId = validate(idParamSchema, req.params.id);
-    res.status(201).json(bookings.book(currentUser(req).id, eventId, tickets));
+    res.status(201).json(await bookings.book(currentUser(req).id, eventId, tickets));
   });
 
-  router.post('/:id/add-seats', requireHost, (req, res) => {
+  router.post('/:id/add-seats', requireHost, async (req, res) => {
     const { seats } = validate(addSeatsSchema, req.body);
-    res.json(bookings.addSeats(validate(idParamSchema, req.params.id), seats, currentUser(req)));
+    res.json(await bookings.addSeats(validate(idParamSchema, req.params.id), seats, currentUser(req)));
   });
 
   return router;
@@ -27,12 +27,12 @@ export function eventBookingRoutes(bookings: BookingService): Router {
 export function bookingRoutes(bookings: BookingService): Router {
   const router = Router();
 
-  router.get('/me', (req, res) => {
-    res.json(bookings.listForUser(currentUser(req).id));
+  router.get('/me', async (req, res) => {
+    res.json(await bookings.listForUser(currentUser(req).id));
   });
 
-  router.post('/:id/cancel', (req, res) => {
-    res.json(bookings.cancel(currentUser(req).id, validate(idParamSchema, req.params.id)));
+  router.post('/:id/cancel', async (req, res) => {
+    res.json(await bookings.cancel(currentUser(req).id, validate(idParamSchema, req.params.id)));
   });
 
   return router;

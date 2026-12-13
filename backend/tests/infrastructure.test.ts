@@ -1,28 +1,26 @@
-import { describe, it, expect, afterEach } from 'bun:test';
+import { describe, it, expect } from 'bun:test';
 import request from 'supertest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { buildTestApp } from './helpers/testApp.js';
-import { openDatabase } from '../src/db/database.js';
+import { buildTestApp, freshDatabase } from './helpers/testApp.js';
+import { inTransaction, openDatabase } from '../src/db/database.js';
+import { UserRepository } from '../src/repositories/userRepository.js';
 import { loadConfig } from '../src/config.js';
 import { fromCents, toCents } from '../src/money.js';
 
 describe('HTTP plumbing', () => {
   it('reports health without authentication', async () => {
-    const res = await request(buildTestApp().app).get('/api/health');
+    const res = await request((await buildTestApp()).app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ok' });
   });
 
   it('answers unknown routes with a JSON 404', async () => {
-    const res = await request(buildTestApp().app).get('/api/nope');
+    const res = await request((await buildTestApp()).app).get('/api/nope');
     expect(res.status).toBe(404);
     expect(res.body.error).toMatch(/not found/i);
   });
 
   it('answers malformed JSON with 400', async () => {
-    const res = await request(buildTestApp().app)
+    const res = await request((await buildTestApp()).app)
       .post('/api/auth/login')
       .set('Content-Type', 'application/json')
       .send('{"email":');
@@ -31,28 +29,59 @@ describe('HTTP plumbing', () => {
   });
 
   it('rejects a non-Bearer authorization header with 401', async () => {
-    const res = await request(buildTestApp().app).get('/api/events').set('Authorization', 'Basic abc');
+    const res = await request((await buildTestApp()).app).get('/api/events').set('Authorization', 'Basic abc');
     expect(res.status).toBe(401);
   });
 });
 
 describe('database', () => {
-  let dir: string | undefined;
-  afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+  const newUser = (email: string) => ({ name: 'A', email, passwordHash: 'h', role: 'user' as const });
+
+  it('hands out small sequential ids', async () => {
+    const users = new UserRepository(await freshDatabase());
+    const ids = [(await users.create(newUser('a@x.com'))).id, (await users.create(newUser('b@x.com'))).id];
+    expect(ids).toEqual([1, 2]);
   });
 
-  it('persists data to a file and can be reopened without re-running migrations', () => {
-    dir = mkdtempSync(join(tmpdir(), 'events-db-'));
-    const file = join(dir, 'nested', 'events.db');
+  it('rolls back every write in a transaction that fails', async () => {
+    const db = await freshDatabase();
+    const users = new UserRepository(db);
 
-    const first = openDatabase(file);
-    first.prepare("INSERT INTO users (name, email, password_hash) VALUES ('A', 'a@x.com', 'h')").run();
-    first.close();
+    const attempt = inTransaction(db, async () => {
+      await users.create(newUser('a@x.com'));
+      throw new Error('boom');
+    });
 
-    const second = openDatabase(file);
-    expect(second.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 1 });
-    second.close();
+    await expect(attempt).rejects.toThrow('boom');
+    expect(await db.collection('users').countDocuments()).toBe(0);
+  });
+
+  it('lets nested transactions join the outer one', async () => {
+    const db = await freshDatabase();
+    const users = new UserRepository(db);
+
+    const attempt = inTransaction(db, async () => {
+      await inTransaction(db, () => users.create(newUser('inner@x.com')));
+      throw new Error('outer fails');
+    });
+
+    await expect(attempt).rejects.toThrow('outer fails');
+    expect(await users.findByEmail('inner@x.com')).toBeUndefined();
+  });
+
+  it('enforces unique emails at the database level', async () => {
+    const users = new UserRepository(await freshDatabase());
+    await users.create(newUser('dup@x.com'));
+    await expect(users.create(newUser('dup@x.com'))).rejects.toThrow(/duplicate key/i);
+  });
+
+  it('keeps data when the database is opened again', async () => {
+    const first = await freshDatabase();
+    await new UserRepository(first).create(newUser('a@x.com'));
+
+    const again = await openDatabase(first.client, first.db.databaseName);
+
+    expect(await new UserRepository(again).findByEmail('a@x.com')).toBeDefined();
   });
 });
 
@@ -65,20 +94,27 @@ describe('money', () => {
 });
 
 describe('loadConfig', () => {
+  const MONGODB_URI = 'mongodb://localhost:27017';
+
   it('applies sensible defaults for development', () => {
-    expect(loadConfig({})).toMatchObject({
+    expect(loadConfig({ MONGODB_URI })).toMatchObject({
       port: 4000,
-      databaseFile: './data/events.db',
+      mongoUri: MONGODB_URI,
+      databaseName: 'stubs',
       jwtExpiresIn: '1d',
     });
   });
 
   it('reads values from the environment', () => {
-    const config = loadConfig({ PORT: '5000', JWT_SECRET: 's3cret', DATABASE_FILE: '/tmp/x.db' });
-    expect(config).toMatchObject({ port: 5000, jwtSecret: 's3cret', databaseFile: '/tmp/x.db' });
+    const config = loadConfig({ MONGODB_URI, PORT: '5000', JWT_SECRET: 's3cret', MONGODB_DB: 'stubs_prod' });
+    expect(config).toMatchObject({ port: 5000, jwtSecret: 's3cret', databaseName: 'stubs_prod' });
+  });
+
+  it('refuses to start without a MongoDB connection string', () => {
+    expect(() => loadConfig({})).toThrow(/MONGODB_URI/);
   });
 
   it('refuses to start in production without a JWT secret', () => {
-    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
+    expect(() => loadConfig({ MONGODB_URI, NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
   });
 });

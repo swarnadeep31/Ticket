@@ -20,7 +20,7 @@ describe('Digital stubs and door check-in', () => {
     request(ctx.app).post('/api/check-in').set(auth(token)).send({ code });
 
   beforeEach(async () => {
-    ctx = buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
+    ctx = await buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
     admin = await createAdminAndLogin(ctx);
     alice = await registerAndLogin(ctx.app);
     const res = await request(ctx.app)

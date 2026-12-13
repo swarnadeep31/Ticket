@@ -18,7 +18,7 @@ describe('Hosts (event owners)', () => {
     request(ctx.app).post('/api/events').set(auth(token)).send(eventPayload({ startsAt: EVENT_START.toISOString(), ...overrides }));
 
   beforeEach(async () => {
-    ctx = buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
+    ctx = await buildTestApp(new Date('2030-01-01T10:00:00.000Z'));
     admin = await createAdminAndLogin(ctx);
     hostA = await registerAndLogin(ctx.app, { name: 'Hana Host', email: 'hana@example.com', password: 'Password1!', role: 'owner' });
     hostB = await registerAndLogin(ctx.app, { name: 'Omar Owner', email: 'omar@example.com', password: 'Password1!', role: 'owner' });

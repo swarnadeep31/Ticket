@@ -18,7 +18,7 @@ describe('Wallet', () => {
   const seatsLeft = async () => (await request(ctx.app).get(`/api/events/${eventId}`).set(auth(admin))).body.seatsAvailable;
 
   beforeEach(async () => {
-    ctx = buildTestApp();
+    ctx = await buildTestApp();
     admin = await createAdminAndLogin(ctx);
     alice = await registerAndLogin(ctx.app, undefined, { credit: 0 });
     const res = await request(ctx.app)

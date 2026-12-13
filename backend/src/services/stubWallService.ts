@@ -38,9 +38,9 @@ export class StubWallService {
     private readonly now: () => Date,
   ) {}
 
-  forUser(userId: number): StubWall {
+  async forUser(userId: number): Promise<StubWall> {
     const now = this.now();
-    const confirmed = this.bookings.listByUser(userId).filter((b) => b.status === 'confirmed');
+    const confirmed = (await this.bookings.listByUser(userId)).filter((b) => b.status === 'confirmed');
     const attended = confirmed
       .filter((b) => new Date(b.event.startsAt) <= now)
       .sort((a, b) => b.event.startsAt.localeCompare(a.event.startsAt));

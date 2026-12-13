@@ -15,30 +15,30 @@ export function adminRoutes(admin: AdminService): Router {
   router.use(requireAdmin);
   const userId = (raw: unknown) => validate(idParamSchema, raw);
 
-  router.get('/overview', (_req, res) => {
-    res.json(admin.overview());
+  router.get('/overview', async (_req, res) => {
+    res.json(await admin.overview());
   });
 
-  router.get('/users', (_req, res) => {
-    res.json(admin.listUsers());
+  router.get('/users', async (_req, res) => {
+    res.json(await admin.listUsers());
   });
 
-  router.patch('/users/:id', (req, res) => {
+  router.patch('/users/:id', async (req, res) => {
     const { role } = validate(changeRoleSchema, req.body);
-    res.json(admin.changeRole(currentUser(req), userId(req.params.id), role));
+    res.json(await admin.changeRole(currentUser(req), userId(req.params.id), role));
   });
 
-  router.delete('/users/:id', (req, res) => {
-    admin.deleteUser(currentUser(req), userId(req.params.id));
+  router.delete('/users/:id', async (req, res) => {
+    await admin.deleteUser(currentUser(req), userId(req.params.id));
     res.status(204).end();
   });
 
-  router.get('/events', (_req, res) => {
-    res.json(admin.listEvents());
+  router.get('/events', async (_req, res) => {
+    res.json(await admin.listEvents());
   });
 
-  router.get('/bookings', (_req, res) => {
-    res.json(admin.listBookings());
+  router.get('/bookings', async (_req, res) => {
+    res.json(await admin.listBookings());
   });
 
   return router;

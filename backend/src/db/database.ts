@@ -1,76 +1,107 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { migrations } from './migrations.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { MongoClient, type ClientSession, type Collection, type Db, type Document } from 'mongodb';
 
-export type Database = DatabaseSync;
+/** The collections the app stores data in. */
+export const COLLECTIONS = {
+  users: 'users',
+  events: 'events',
+  bookings: 'bookings',
+  waitlist: 'waitlist_entries',
+  wallet: 'wallet_transactions',
+  counters: 'counters',
+} as const;
 
-/**
- * Opens (or creates) the SQLite database at `filename` and brings the schema
- * up to date. Pass ':memory:' for throw-away databases in tests.
- */
-export function openDatabase(filename: string): Database {
-  if (filename !== ':memory:') {
-    mkdirSync(dirname(filename), { recursive: true });
-  }
-  const db = new DatabaseSync(filename);
-  if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
-  // Migrate with foreign keys explicitly off (node:sqlite enables them by default) so
-  // table rebuilds don't cascade deletes, then enforce them for everything else.
-  db.exec('PRAGMA foreign_keys = OFF;');
-  migrate(db);
-  const violations = db.prepare('PRAGMA foreign_key_check').all();
-  if (violations.length > 0) {
-    throw new Error(`Migration left ${violations.length} foreign key violation(s)`);
-  }
-  db.exec('PRAGMA foreign_keys = ON;');
-  return db;
-}
-
-function migrate(db: Database): void {
-  const current = (db.prepare('PRAGMA user_version').get() as { user_version: number })
-    .user_version;
-  migrations.slice(current).forEach((sql, index) => {
-    db.exec('BEGIN');
-    try {
-      db.exec(sql);
-      db.exec(`PRAGMA user_version = ${current + index + 1}`);
-      db.exec('COMMIT');
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
-    }
-  });
-}
-
-const transactionDepth = new WeakMap<Database, number>();
+const transactionSession = new AsyncLocalStorage<ClientSession>();
 
 /**
- * Runs `work` inside a transaction, rolling back if it throws. Re-entrant:
- * a call made while a transaction is already open simply joins it, so
- * services can compose each other's transactional operations.
+ * A connected MongoDB database. Repositories go through `collection()` and
+ * spread `options()` into every call, so whatever runs inside
+ * `inTransaction` automatically joins that transaction's session.
  */
-export function inTransaction<T>(db: Database, work: () => T): T {
-  const depth = transactionDepth.get(db) ?? 0;
-  if (depth > 0) {
-    transactionDepth.set(db, depth + 1);
-    try {
-      return work();
-    } finally {
-      transactionDepth.set(db, depth);
-    }
+export class Database {
+  constructor(
+    readonly client: MongoClient,
+    readonly db: Db,
+  ) {}
+
+  collection<T extends Document>(name: string): Collection<T> {
+    return this.db.collection<T>(name);
   }
 
-  db.exec('BEGIN IMMEDIATE');
-  transactionDepth.set(db, 1);
+  /** `{ session }` while inside a transaction, otherwise `{}`. */
+  options(): { session?: ClientSession } {
+    const session = transactionSession.getStore();
+    return session ? { session } : {};
+  }
+
+  /**
+   * Next value of a named sequence. IDs stay small integers, so the API
+   * (and every client of it) is unchanged from the SQL version.
+   */
+  async nextId(sequence: string): Promise<number> {
+    const counter = await this.collection<{ _id: string; seq: number }>(COLLECTIONS.counters).findOneAndUpdate(
+      { _id: sequence },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after', ...this.options() },
+    );
+    return counter!.seq;
+  }
+
+  async close(): Promise<void> {
+    await this.client.close();
+  }
+}
+
+/** Connects, then creates the indexes that enforce uniqueness and keep queries fast. */
+export async function connectDatabase(uri: string, dbName: string): Promise<Database> {
+  return openDatabase(await MongoClient.connect(uri), dbName);
+}
+
+/** Uses a database on an existing connection (tests share one connection across many databases). */
+export async function openDatabase(client: MongoClient, dbName: string): Promise<Database> {
+  const database = new Database(client, client.db(dbName));
+  await ensureIndexes(database.db);
+  return database;
+}
+
+async function ensureIndexes(db: Db): Promise<void> {
+  await Promise.all([
+    db.collection(COLLECTIONS.users).createIndex({ email: 1 }, { unique: true }),
+    // Event codes are unique regardless of case.
+    db.collection(COLLECTIONS.events).createIndex({ codeLower: 1 }, { unique: true }),
+    db.collection(COLLECTIONS.events).createIndex({ startsAt: 1 }),
+    db.collection(COLLECTIONS.events).createIndex({ ownerId: 1, startsAt: 1 }),
+    db.collection(COLLECTIONS.bookings).createIndex({ ticketCode: 1 }, { unique: true }),
+    db.collection(COLLECTIONS.bookings).createIndex({ userId: 1, bookedAt: -1 }),
+    db.collection(COLLECTIONS.bookings).createIndex({ eventId: 1, status: 1 }),
+    // One active place in line per user per event.
+    db
+      .collection(COLLECTIONS.waitlist)
+      .createIndex({ userId: 1, eventId: 1 }, { unique: true, partialFilterExpression: { active: true } }),
+    db.collection(COLLECTIONS.waitlist).createIndex({ eventId: 1, status: 1, joinedAt: 1 }),
+    db.collection(COLLECTIONS.waitlist).createIndex({ status: 1, offerExpiresAt: 1 }),
+    db.collection(COLLECTIONS.wallet).createIndex({ userId: 1, _id: -1 }),
+  ]);
+}
+
+/**
+ * Runs `work` in a multi-document transaction (MongoDB replica set needed,
+ * which Atlas always is). Re-entrant: calls made while a transaction is
+ * already open simply join it, so services can compose each other.
+ * The driver retries `work` on transient conflicts, so it must not have
+ * side effects outside the database.
+ */
+export async function inTransaction<T>(database: Database, work: () => Promise<T>): Promise<T> {
+  if (transactionSession.getStore()) return work();
+
+  const session = database.client.startSession();
   try {
-    const result = work();
-    db.exec('COMMIT');
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await transactionSession.run(session, work);
+    });
     return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
   } finally {
-    transactionDepth.set(db, 0);
+    await session.endSession();
   }
 }

@@ -50,10 +50,11 @@ export function createApp({
   const tokens = new TokenService(jwtSecret, jwtExpiresIn);
   const auth = new AuthService(users, tokens);
   const eventRepository = new EventRepository(db);
-  const bookingRepository = new BookingRepository(db);
-  const wallet = new WalletService(db, new WalletRepository(db), now);
+  const bookingRepository = new BookingRepository(db, eventRepository);
+  const walletRepository = new WalletRepository(db);
+  const wallet = new WalletService(db, walletRepository, now);
   const events = new EventService(db, eventRepository, bookingRepository, wallet, now);
-  const waitlistRepository = new WaitlistRepository(db);
+  const waitlistRepository = new WaitlistRepository(db, eventRepository);
   const waitlist = new WaitlistService(db, eventRepository, waitlistRepository, bookingRepository, now, wallet);
   const bookings = new BookingService(db, eventRepository, bookingRepository, now, wallet, waitlist);
   const checkIns = new CheckInService(db, bookingRepository, eventRepository, users, now);
@@ -61,8 +62,8 @@ export function createApp({
   const profiles = new ProfileService(users, wallet, eventRepository, now);
   const requireAuth = authenticate(tokens, users);
   // Lazily expire overdue seat holds before anything reads or changes seats.
-  const sweepHolds: express.RequestHandler = (_req, _res, next) => {
-    waitlist.sweepExpired();
+  const sweepHolds: express.RequestHandler = async (_req, _res, next) => {
+    await waitlist.sweepExpired();
     next();
   };
   const protectedApi = [requireAuth, sweepHolds];
@@ -93,7 +94,7 @@ export function createApp({
   app.use(
     '/api/admin',
     protectedApi,
-    adminRoutes(new AdminService(db, users, eventRepository, bookingRepository, waitlistRepository, waitlist, now)),
+    adminRoutes(new AdminService(db, users, eventRepository, bookingRepository, waitlistRepository, walletRepository, waitlist, now)),
   );
 
   app.use(notFoundHandler);

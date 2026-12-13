@@ -7,7 +7,7 @@
  *   npm run seed
  */
 import { loadConfig } from '../config.js';
-import { openDatabase } from '../db/database.js';
+import { connectDatabase, type Database } from '../db/database.js';
 import { UserRepository } from '../repositories/userRepository.js';
 import { EventRepository, type NewEvent } from '../repositories/eventRepository.js';
 import { BookingRepository } from '../repositories/bookingRepository.js';
@@ -39,65 +39,65 @@ const DEMO_HISTORY: [NewEvent, number, number, boolean][] = [
   [{ code: 'PAST-PUNCH', name: 'Punchline Friday', venue: 'The Basement Club', category: 'comedy', startsAt: daysFromNow(-14, 21), ticketPrice: 22, seatsAvailable: 0 }, 2, 5, true],
 ];
 
-async function seedDemoUser(db: ReturnType<typeof openDatabase>, users: UserRepository, events: EventRepository) {
+async function seedDemoUser(db: Database, users: UserRepository, events: EventRepository) {
   const email = 'sam@example.com';
-  if (users.findByEmail(email)) return;
-  const sam = users.create({
+  if (await users.findByEmail(email)) return;
+  const sam = await users.create({
     name: 'Sam Rivera',
     email,
     passwordHash: await hashPassword('Sam@12345'),
     role: 'user',
     preferences: { likes: ['concert', 'comedy', 'festival'], dislikes: ['conference'] },
   });
-  new WalletRepository(db).apply({
+  await new WalletRepository(db).apply({
     userId: sam.id,
     type: 'top_up',
     amountCents: 250_00,
     description: 'Demo top-up',
     createdAt: new Date().toISOString(),
   });
-  const bookings = new BookingRepository(db);
+  const bookings = new BookingRepository(db, events);
   for (const [event, tickets, daysAhead, scanned] of DEMO_HISTORY) {
-    const created = events.findByCode(event.code) ?? events.create(event);
+    const created = (await events.findByCode(event.code)) ?? (await events.create(event));
     const startsAt = new Date(created.startsAt);
-    const booking = bookings.create({
+    const booking = await bookings.create({
       userId: sam.id,
       eventId: created.id,
       tickets,
       totalPriceCents: Math.round(created.ticketPrice * 100) * tickets,
       bookedAt: new Date(startsAt.getTime() - daysAhead * 86_400_000).toISOString(),
     });
-    if (scanned) bookings.markCheckedIn(booking.id, new Date(startsAt.getTime() - 30 * 60_000).toISOString());
+    if (scanned) await bookings.markCheckedIn(booking.id, new Date(startsAt.getTime() - 30 * 60_000).toISOString());
   }
   console.log(`Created demo user ${email} with ${DEMO_HISTORY.length} past events`);
 }
 
 async function seed() {
   const config = loadConfig();
-  const db = openDatabase(config.databaseFile);
+  const db = await connectDatabase(config.mongoUri, config.databaseName);
   const users = new UserRepository(db);
   const events = new EventRepository(db);
 
   const email = (process.env.ADMIN_EMAIL ?? 'admin@example.com').toLowerCase();
   const password = process.env.ADMIN_PASSWORD ?? 'Admin@12345';
-  if (users.findByEmail(email)) {
+  if (await users.findByEmail(email)) {
     console.log(`Admin ${email} already exists`);
   } else {
-    users.create({ name: 'Administrator', email, passwordHash: await hashPassword(password), role: 'admin' });
+    await users.create({ name: 'Administrator', email, passwordHash: await hashPassword(password), role: 'admin' });
     console.log(`Created admin ${email}`);
   }
 
   const hostEmail = 'host@example.com';
   const host =
-    users.findByEmail(hostEmail) ??
-    users.create({ name: 'Harbour Live', email: hostEmail, passwordHash: await hashPassword('Host@12345'), role: 'owner' });
+    (await users.findByEmail(hostEmail)) ??
+    (await users.create({ name: 'Harbour Live', email: hostEmail, passwordHash: await hashPassword('Host@12345'), role: 'owner' }));
 
-  if (events.listUpcoming(new Date(0)).length === 0) {
-    SAMPLE_EVENTS.forEach((e) => events.create({ ...e, ownerId: host.id }));
+  if ((await events.listUpcoming(new Date(0))).length === 0) {
+    for (const e of SAMPLE_EVENTS) await events.create({ ...e, ownerId: host.id });
     console.log(`Inserted ${SAMPLE_EVENTS.length} sample events hosted by ${hostEmail}`);
   }
   await seedDemoUser(db, users, events);
-  db.close();
+  await db.close();
 }
 
 seed().catch((err) => {

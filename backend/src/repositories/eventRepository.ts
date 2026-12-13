@@ -1,5 +1,6 @@
-import type { Database } from '../db/database.js';
+import { COLLECTIONS, type Database } from '../db/database.js';
 import { fromCents, toCents } from '../money.js';
+import type { Filter } from 'mongodb';
 
 export const EVENT_CATEGORIES = [
   'concert',
@@ -50,151 +51,162 @@ export interface EventFilters {
 export type NewEvent = Omit<Event, 'id' | 'ownerId'> & { ownerId?: number | null };
 export type EventChanges = Partial<Omit<Event, 'id' | 'seatsAvailable' | 'ownerId'>>;
 
-interface EventRow {
-  id: number;
+interface EventDocument {
+  _id: number;
   code: string;
+  /** Lower-cased code with a unique index, so codes are unique regardless of case. */
+  codeLower: string;
   name: string;
   venue: string;
   category: EventCategory;
-  starts_at: string;
-  price_cents: number;
-  seats_available: number;
-  owner_id: number | null;
+  /** ISO strings sort chronologically, so they compare correctly in queries. */
+  startsAt: string;
+  priceCents: number;
+  seatsAvailable: number;
+  ownerId: number | null;
+  createdAt: string;
 }
 
-const toEvent = (row: EventRow): Event => ({
-  id: row.id,
-  code: row.code,
-  name: row.name,
-  venue: row.venue,
-  category: row.category,
-  startsAt: row.starts_at,
-  ticketPrice: fromCents(row.price_cents),
-  seatsAvailable: row.seats_available,
-  ownerId: row.owner_id,
+const toEvent = (doc: EventDocument): Event => ({
+  id: doc._id,
+  code: doc.code,
+  name: doc.name,
+  venue: doc.venue,
+  category: doc.category,
+  startsAt: doc.startsAt,
+  ticketPrice: fromCents(doc.priceCents),
+  seatsAvailable: doc.seatsAvailable,
+  ownerId: doc.ownerId,
 });
 
-/** Maps API field names to their columns (and value conversions) for updates. */
-const COLUMNS: Record<keyof EventChanges, [column: string, convert: (v: never) => unknown]> = {
-  code: ['code', (v: string) => v],
-  name: ['name', (v: string) => v],
-  venue: ['venue', (v: string) => v],
-  category: ['category', (v: string) => v],
-  startsAt: ['starts_at', (v: string) => v],
-  ticketPrice: ['price_cents', (v: number) => toCents(v)],
-};
+/** Escapes regex metacharacters so search text is matched literally. */
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const contains = (text: string) => ({ $regex: escapeRegex(text), $options: 'i' });
 
-/** Escapes LIKE wildcards so user input is matched literally. */
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+const CHRONOLOGICAL = { startsAt: 1, _id: 1 } as const;
 
 /** Persistence for events. */
 export class EventRepository {
   constructor(private readonly db: Database) {}
 
-  create(input: NewEvent): Event {
-    const result = this.db
-      .prepare(
-        `INSERT INTO events (code, name, venue, category, starts_at, price_cents, seats_available, owner_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        input.code,
-        input.name,
-        input.venue,
-        input.category,
-        input.startsAt,
-        toCents(input.ticketPrice),
-        input.seatsAvailable,
-        input.ownerId ?? null,
-      );
-    return this.findById(Number(result.lastInsertRowid))!;
+  private get events() {
+    return this.db.collection<EventDocument>(COLLECTIONS.events);
   }
 
-  findById(id: number): Event | undefined {
-    const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(id) as
-      | EventRow
-      | undefined;
-    return row && toEvent(row);
+  async create(input: NewEvent): Promise<Event> {
+    const doc: EventDocument = {
+      _id: await this.db.nextId(COLLECTIONS.events),
+      code: input.code,
+      codeLower: input.code.toLowerCase(),
+      name: input.name,
+      venue: input.venue,
+      category: input.category,
+      startsAt: input.startsAt,
+      priceCents: toCents(input.ticketPrice),
+      seatsAvailable: input.seatsAvailable,
+      ownerId: input.ownerId ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    await this.events.insertOne(doc, this.db.options());
+    return toEvent(doc);
   }
 
-  /** Comparison is case-insensitive thanks to the column's NOCASE collation. */
-  findByCode(code: string): Event | undefined {
-    const row = this.db.prepare('SELECT * FROM events WHERE code = ?').get(code) as
-      | EventRow
-      | undefined;
-    return row && toEvent(row);
+  async findById(id: number): Promise<Event | undefined> {
+    const doc = await this.events.findOne({ _id: id }, this.db.options());
+    return doc ? toEvent(doc) : undefined;
+  }
+
+  /** Case-insensitive. */
+  async findByCode(code: string): Promise<Event | undefined> {
+    const doc = await this.events.findOne({ codeLower: code.toLowerCase() }, this.db.options());
+    return doc ? toEvent(doc) : undefined;
+  }
+
+  async findByIds(ids: number[]): Promise<Map<number, Event>> {
+    const docs = await this.events.find({ _id: { $in: ids } }, this.db.options()).toArray();
+    return new Map(docs.map((d) => [d._id, toEvent(d)]));
   }
 
   /**
    * Events (past and upcoming) with ticket sales from confirmed bookings,
    * optionally limited to one host's events, in date order.
    */
-  listWithStats(ownerId?: number): EventWithStats[] {
-    const rows = this.db
-      .prepare(
-        `SELECT e.*, u.name AS owner_name,
-                COALESCE(SUM(b.tickets), 0) AS tickets_sold,
-                COALESCE(SUM(b.total_price_cents), 0) AS revenue_cents,
-                COALESCE(SUM(CASE WHEN b.checked_in_at IS NOT NULL THEN b.tickets END), 0) AS tickets_checked_in
-         FROM events e
-         LEFT JOIN users u ON u.id = e.owner_id
-         LEFT JOIN bookings b ON b.event_id = e.id AND b.status = 'confirmed'
-         ${ownerId === undefined ? '' : 'WHERE e.owner_id = ?'}
-         GROUP BY e.id
-         ORDER BY e.starts_at, e.id`,
-      )
-      .all(...(ownerId === undefined ? [] : [ownerId])) as unknown as (EventRow & {
-      owner_name: string | null;
-      tickets_sold: number;
-      revenue_cents: number;
-      tickets_checked_in: number;
-    })[];
-    return rows.map((row) => ({
-      ...toEvent(row),
-      ownerName: row.owner_name,
-      ticketsSold: row.tickets_sold,
-      revenue: fromCents(row.revenue_cents),
-      ticketsCheckedIn: row.tickets_checked_in,
-    }));
+  async listWithStats(ownerId?: number): Promise<EventWithStats[]> {
+    const options = this.db.options();
+    const docs = await this.events
+      .find(ownerId === undefined ? {} : { ownerId }, { sort: CHRONOLOGICAL, ...options })
+      .toArray();
+    const ids = docs.map((d) => d._id);
+    const ownerIds = [...new Set(docs.map((d) => d.ownerId).filter((id): id is number => id !== null))];
+
+    const sales = await this.db
+        .collection(COLLECTIONS.bookings)
+        .aggregate<{ _id: number; tickets: number; revenueCents: number; checkedIn: number }>(
+          [
+            { $match: { eventId: { $in: ids }, status: 'confirmed' } },
+            {
+              $group: {
+                _id: '$eventId',
+                tickets: { $sum: '$tickets' },
+                revenueCents: { $sum: '$totalPriceCents' },
+                checkedIn: { $sum: { $cond: [{ $ne: ['$checkedInAt', null] }, '$tickets', 0] } },
+              },
+            },
+          ],
+          options,
+        )
+        .toArray();
+    const owners = await this.db
+      .collection<{ _id: number; name: string }>(COLLECTIONS.users)
+      .find({ _id: { $in: ownerIds } }, { projection: { name: 1 }, ...options })
+      .toArray();
+    const salesByEvent = new Map(sales.map((s) => [s._id, s]));
+    const ownerNames = new Map(owners.map((o) => [o._id, o.name]));
+
+    return docs.map((doc) => {
+      const s = salesByEvent.get(doc._id);
+      return {
+        ...toEvent(doc),
+        ownerName: doc.ownerId === null ? null : (ownerNames.get(doc.ownerId) ?? null),
+        ticketsSold: s?.tickets ?? 0,
+        revenue: fromCents(s?.revenueCents ?? 0),
+        ticketsCheckedIn: s?.checkedIn ?? 0,
+      };
+    });
   }
 
-  listUpcoming(now: Date): Event[] {
+  listUpcoming(now: Date): Promise<Event[]> {
     return this.searchUpcoming(now, {});
   }
 
   /** Upcoming events matching every supplied filter, soonest first. */
-  searchUpcoming(now: Date, filters: EventFilters): Event[] {
-    const where = ['starts_at > ?'];
-    const params: (string | number)[] = [now.toISOString()];
-    const add = (clause: string, value: string | number) => {
-      where.push(clause);
-      params.push(value);
-    };
-
-    if (filters.name) add("name LIKE ? ESCAPE '\\'", `%${escapeLike(filters.name)}%`);
-    if (filters.venue) add("venue LIKE ? ESCAPE '\\'", `%${escapeLike(filters.venue)}%`);
-    if (filters.category) add('category = ?', filters.category);
-    if (filters.from) add('starts_at >= ?', filters.from);
-    if (filters.to) add('starts_at <= ?', filters.to);
-    if (filters.minPrice !== undefined) add('price_cents >= ?', toCents(filters.minPrice));
-    if (filters.maxPrice !== undefined) add('price_cents <= ?', toCents(filters.maxPrice));
-
-    const rows = this.db
-      .prepare(`SELECT * FROM events WHERE ${where.join(' AND ')} ORDER BY starts_at, id`)
-      .all(...params) as unknown as EventRow[];
-    return rows.map(toEvent);
+  async searchUpcoming(now: Date, filters: EventFilters): Promise<Event[]> {
+    const startsAt: Record<string, string> = { $gt: now.toISOString() };
+    if (filters.from) startsAt.$gte = filters.from;
+    if (filters.to) startsAt.$lte = filters.to;
+    const query: Filter<EventDocument> = { startsAt };
+    if (filters.name) query.name = contains(filters.name);
+    if (filters.venue) query.venue = contains(filters.venue);
+    if (filters.category) query.category = filters.category;
+    if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
+      query.priceCents = {
+        ...(filters.minPrice !== undefined && { $gte: toCents(filters.minPrice) }),
+        ...(filters.maxPrice !== undefined && { $lte: toCents(filters.maxPrice) }),
+      };
+    }
+    const docs = await this.events.find(query, { sort: CHRONOLOGICAL, ...this.db.options() }).toArray();
+    return docs.map(toEvent);
   }
 
-  update(id: number, changes: EventChanges): Event | undefined {
-    const entries = Object.entries(changes).filter(([, v]) => v !== undefined) as [
-      keyof EventChanges,
-      never,
-    ][];
-    if (entries.length > 0) {
-      const assignments = entries.map(([key]) => `${COLUMNS[key][0]} = ?`).join(', ');
-      const values = entries.map(([key, value]) => COLUMNS[key][1](value)) as (string | number)[];
-      this.db.prepare(`UPDATE events SET ${assignments} WHERE id = ?`).run(...values, id);
-    }
+  async update(id: number, changes: EventChanges): Promise<Event | undefined> {
+    const set: Partial<EventDocument> = {};
+    if (changes.code !== undefined) Object.assign(set, { code: changes.code, codeLower: changes.code.toLowerCase() });
+    if (changes.name !== undefined) set.name = changes.name;
+    if (changes.venue !== undefined) set.venue = changes.venue;
+    if (changes.category !== undefined) set.category = changes.category;
+    if (changes.startsAt !== undefined) set.startsAt = changes.startsAt;
+    if (changes.ticketPrice !== undefined) set.priceCents = toCents(changes.ticketPrice);
+    if (Object.keys(set).length > 0) await this.events.updateOne({ _id: id }, { $set: set }, this.db.options());
     return this.findById(id);
   }
 
@@ -202,16 +214,36 @@ export class EventRepository {
    * Atomically changes the seat count by `delta` (negative to take seats).
    * Returns false, changing nothing, if that would make seats negative.
    */
-  adjustSeats(id: number, delta: number): boolean {
-    const result = this.db
-      .prepare(
-        'UPDATE events SET seats_available = seats_available + ? WHERE id = ? AND seats_available + ? >= 0',
-      )
-      .run(delta, id, delta);
-    return Number(result.changes) > 0;
+  async adjustSeats(id: number, delta: number): Promise<boolean> {
+    const result = await this.events.updateOne(
+      { _id: id, seatsAvailable: { $gte: -delta } },
+      { $inc: { seatsAvailable: delta } },
+      this.db.options(),
+    );
+    return result.modifiedCount > 0;
   }
 
-  delete(id: number): boolean {
-    return Number(this.db.prepare('DELETE FROM events WHERE id = ?').run(id).changes) > 0;
+  /** Deletes an event with its bookings and waitlist. Call inside a transaction. */
+  async delete(id: number): Promise<boolean> {
+    const options = this.db.options();
+    const bookingIds = await this.db
+      .collection<{ _id: number }>(COLLECTIONS.bookings)
+      .find({ eventId: id }, { projection: { _id: 1 }, ...options })
+      .map((b) => b._id)
+      .toArray();
+    await this.db.collection(COLLECTIONS.bookings).deleteMany({ eventId: id }, options);
+    await this.db.collection(COLLECTIONS.waitlist).deleteMany({ eventId: id }, options);
+    // Wallet history keeps its description; only the link to the deleted booking goes.
+    await this.db
+      .collection(COLLECTIONS.wallet)
+      .updateMany({ bookingId: { $in: bookingIds } }, { $set: { bookingId: null } }, options);
+    return (await this.events.deleteOne({ _id: id }, options)).deletedCount > 0;
+  }
+
+  async counts(now: Date): Promise<{ total: number; upcoming: number }> {
+    const options = this.db.options();
+    const total = await this.events.countDocuments({}, options);
+    const upcoming = await this.events.countDocuments({ startsAt: { $gt: now.toISOString() } }, options);
+    return { total, upcoming };
   }
 }

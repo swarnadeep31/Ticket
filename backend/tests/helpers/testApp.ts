@@ -1,6 +1,8 @@
 import request from 'supertest';
 import type { Express } from 'express';
 import { createApp } from '../../src/app.js';
+import { randomUUID } from 'node:crypto';
+import type { MongoClient } from 'mongodb';
 import { openDatabase, type Database } from '../../src/db/database.js';
 import { UserRepository } from '../../src/repositories/userRepository.js';
 import { hashPassword } from '../../src/services/passwordHasher.js';
@@ -14,12 +16,22 @@ export interface TestContext {
   clock: { now: Date };
 }
 
+/** The connection to the in-memory replica set started by tests/setup/mongo.ts. */
+const testClient = () => {
+  const client = (globalThis as { __testMongoClient?: MongoClient }).__testMongoClient;
+  if (!client) throw new Error('Test MongoDB is not running; is tests/setup/mongo.ts preloaded?');
+  return client;
+};
+
+/** A brand-new, empty database on the test MongoDB, with the app's indexes. */
+export const freshDatabase = (): Promise<Database> => openDatabase(testClient(), `test_${randomUUID().slice(0, 12)}`);
+
 /**
- * Builds a fresh app backed by a throw-away SQLite database.
- * A real (file-format) SQLite engine is used; ':memory:' only avoids disk I/O in tests.
+ * Builds a fresh app backed by its own throw-away MongoDB database, so tests
+ * never see each other's data.
  */
-export function buildTestApp(now = new Date('2030-01-01T10:00:00.000Z')): TestContext {
-  const db = openDatabase(':memory:');
+export async function buildTestApp(now = new Date('2030-01-01T10:00:00.000Z')): Promise<TestContext> {
+  const db = await freshDatabase();
   const clock = { now };
   const app = createApp({ db, jwtSecret: TEST_JWT_SECRET, now: () => clock.now });
   return { app, db, clock };
@@ -48,7 +60,7 @@ export async function registerAndLogin(
 
 export async function createAdminAndLogin(ctx: TestContext): Promise<string> {
   const users = new UserRepository(ctx.db);
-  users.create({
+  await users.create({
     name: 'Admin',
     email: 'admin@example.com',
     passwordHash: await hashPassword('AdminPass1!'),

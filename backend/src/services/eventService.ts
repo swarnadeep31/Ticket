@@ -25,49 +25,49 @@ export class EventService {
   ) {}
 
   /** The creating host (or admin) becomes the event's owner. */
-  create(input: NewEvent, actor: Actor): Event {
+  async create(input: NewEvent, actor: Actor): Promise<Event> {
     this.assertInFuture(input.startsAt);
-    this.assertCodeAvailable(input.code);
+    await this.assertCodeAvailable(input.code);
     return this.events.create({ ...input, ownerId: actor.id });
   }
 
   /** A host's own events, past and upcoming, with sales. */
-  listHosted(actor: Actor): EventWithStats[] {
+  listHosted(actor: Actor): Promise<EventWithStats[]> {
     return this.events.listWithStats(actor.id);
   }
 
-  listUpcoming(): Event[] {
+  listUpcoming(): Promise<Event[]> {
     return this.events.listUpcoming(this.now());
   }
 
-  search(filters: EventFilters): Event[] {
+  search(filters: EventFilters): Promise<Event[]> {
     return this.events.searchUpcoming(this.now(), filters);
   }
 
-  getById(id: number): Event {
-    const event = this.events.findById(id);
+  async getById(id: number): Promise<Event> {
+    const event = await this.events.findById(id);
     if (!event) throw new NotFoundError(`Event ${id} not found`);
     return event;
   }
 
-  update(id: number, changes: EventChanges, actor: Actor): Event {
-    assertCanManageEvent(this.getById(id), actor);
+  async update(id: number, changes: EventChanges, actor: Actor): Promise<Event> {
+    assertCanManageEvent(await this.getById(id), actor);
     if (changes.startsAt) this.assertInFuture(changes.startsAt);
-    if (changes.code) this.assertCodeAvailable(changes.code, id);
-    return this.events.update(id, changes)!;
+    if (changes.code) await this.assertCodeAvailable(changes.code, id);
+    return (await this.events.update(id, changes))!;
   }
 
   /** Deletes an event; if it hasn't started, every ticket holder is refunded in full. */
-  delete(id: number, actor: Actor): void {
-    inTransaction(this.db, () => {
-      const event = this.getById(id);
+  delete(id: number, actor: Actor): Promise<void> {
+    return inTransaction(this.db, async () => {
+      const event = await this.getById(id);
       assertCanManageEvent(event, actor);
       if (new Date(event.startsAt) > this.now()) {
-        for (const booking of this.bookings.listConfirmedForEvent(id)) {
-          this.wallet.refund(booking.userId, toCents(booking.totalPrice), `Event cancelled: ${event.name}`, booking.id);
+        for (const booking of await this.bookings.listConfirmedForEvent(id)) {
+          await this.wallet.refund(booking.userId, toCents(booking.totalPrice), `Event cancelled: ${event.name}`, booking.id);
         }
       }
-      this.events.delete(id);
+      await this.events.delete(id);
     });
   }
 
@@ -77,8 +77,8 @@ export class EventService {
     }
   }
 
-  private assertCodeAvailable(code: string, exceptEventId?: number): void {
-    const existing = this.events.findByCode(code);
+  private async assertCodeAvailable(code: string, exceptEventId?: number): Promise<void> {
+    const existing = await this.events.findByCode(code);
     if (existing && existing.id !== exceptEventId) {
       throw new ConflictError(`Event code "${code}" already exists`);
     }

@@ -22,8 +22,9 @@ export const toBookingView = (booking: BookingWithEvent, now: Date): BookingView
 });
 
 /**
- * Booking rules. Seat changes and booking writes happen in one transaction,
- * and seat updates are conditional, so concurrent requests cannot oversell.
+ * Booking rules. Seat changes, payment and booking writes happen in one
+ * transaction, and seat updates are conditional, so concurrent requests
+ * cannot oversell.
  */
 export class BookingService {
   constructor(
@@ -33,12 +34,12 @@ export class BookingService {
     private readonly now: () => Date,
     private readonly wallet: WalletService,
     /** Notified whenever seats are freed, so the waitlist gets first refusal. */
-    private readonly seatRelease: SeatReleaseHandler = { allocate: () => {} },
+    private readonly seatRelease: SeatReleaseHandler = { allocate: async () => {} },
   ) {}
 
-  book(userId: number, eventId: number, tickets: number): BookingView {
-    return inTransaction(this.db, () => {
-      const event = this.requireEvent(eventId);
+  book(userId: number, eventId: number, tickets: number): Promise<BookingView> {
+    return inTransaction(this.db, async () => {
+      const event = await this.requireEvent(eventId);
       if (this.hasStarted(event.startsAt)) {
         throw new ValidationError('This event has already started and can no longer be booked');
       }
@@ -51,12 +52,12 @@ export class BookingService {
           `tickets: only ${event.seatsAvailable} seat(s) are available for this event`,
         );
       }
-      if (!this.events.adjustSeats(eventId, -tickets)) {
+      if (!(await this.events.adjustSeats(eventId, -tickets))) {
         throw new ValidationError('Not enough seats available');
       }
 
       const totalPriceCents = toCents(event.ticketPrice) * tickets;
-      const booking = this.bookings.create({
+      const booking = await this.bookings.create({
         userId,
         eventId,
         tickets,
@@ -64,27 +65,27 @@ export class BookingService {
         bookedAt: this.now().toISOString(),
       });
       // Throws 402 if the wallet can't cover it, rolling back the seats and booking.
-      this.wallet.charge(userId, totalPriceCents, `${tickets} × ${event.name}`, booking.id);
+      await this.wallet.charge(userId, totalPriceCents, `${tickets} × ${event.name}`, booking.id);
       return this.toView(booking);
     });
   }
 
-  addSeats(eventId: number, seats: number, actor: Actor): Event {
-    return inTransaction(this.db, () => {
-      assertCanManageEvent(this.requireEvent(eventId), actor);
-      this.events.adjustSeats(eventId, seats);
-      this.seatRelease.allocate(eventId);
-      return this.events.findById(eventId)!;
+  addSeats(eventId: number, seats: number, actor: Actor): Promise<Event> {
+    return inTransaction(this.db, async () => {
+      assertCanManageEvent(await this.requireEvent(eventId), actor);
+      await this.events.adjustSeats(eventId, seats);
+      await this.seatRelease.allocate(eventId);
+      return (await this.events.findById(eventId))!;
     });
   }
 
-  listForUser(userId: number): BookingView[] {
-    return this.bookings.listByUser(userId).map((b) => this.toView(b));
+  async listForUser(userId: number): Promise<BookingView[]> {
+    return (await this.bookings.listByUser(userId)).map((b) => this.toView(b));
   }
 
-  cancel(userId: number, bookingId: number): BookingView {
-    return inTransaction(this.db, () => {
-      const booking = this.bookings.findById(bookingId);
+  cancel(userId: number, bookingId: number): Promise<BookingView> {
+    return inTransaction(this.db, async () => {
+      const booking = await this.bookings.findById(bookingId);
       if (!booking) throw new NotFoundError(`Booking ${bookingId} not found`);
       if (booking.userId !== userId) {
         throw new ForbiddenError('You can only cancel your own bookings');
@@ -99,16 +100,16 @@ export class BookingService {
         throw new ValidationError('This event has already started; the booking can no longer be cancelled');
       }
 
-      this.bookings.markCancelled(bookingId, this.now().toISOString());
-      this.wallet.refund(userId, toCents(booking.totalPrice), `Cancelled: ${booking.event.name}`, booking.id);
-      this.events.adjustSeats(booking.eventId, booking.tickets);
-      this.seatRelease.allocate(booking.eventId);
-      return this.toView(this.bookings.findById(bookingId)!);
+      await this.bookings.markCancelled(bookingId, this.now().toISOString());
+      await this.wallet.refund(userId, toCents(booking.totalPrice), `Cancelled: ${booking.event.name}`, booking.id);
+      await this.events.adjustSeats(booking.eventId, booking.tickets);
+      await this.seatRelease.allocate(booking.eventId);
+      return this.toView((await this.bookings.findById(bookingId))!);
     });
   }
 
-  private requireEvent(eventId: number): Event {
-    const event = this.events.findById(eventId);
+  private async requireEvent(eventId: number): Promise<Event> {
+    const event = await this.events.findById(eventId);
     if (!event) throw new NotFoundError(`Event ${eventId} not found`);
     return event;
   }

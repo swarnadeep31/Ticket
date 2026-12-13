@@ -17,15 +17,15 @@ export class ProfileService {
     private readonly now: () => Date,
   ) {}
 
-  get(userId: number): Profile {
-    const user = this.users.findById(userId);
+  async get(userId: number): Promise<Profile> {
+    const user = await this.users.findById(userId);
     if (!user) throw new NotFoundError('Account not found');
-    return { ...toPublic(user), walletBalance: this.wallet.summary(userId).balance };
+    return { ...toPublic(user), walletBalance: (await this.wallet.summary(userId)).balance };
   }
 
-  updatePreferences(userId: number, preferences: Preferences): Profile {
-    this.get(userId);
-    this.users.updatePreferences(userId, preferences);
+  async updatePreferences(userId: number, preferences: Preferences): Promise<Profile> {
+    await this.get(userId);
+    await this.users.updatePreferences(userId, preferences);
     return this.get(userId);
   }
 
@@ -33,10 +33,10 @@ export class ProfileService {
    * "Picked for you": upcoming events in the categories the user likes,
    * soonest first. With no likes, everything upcoming except their dislikes.
    */
-  recommendations(userId: number): Event[] {
-    const { likes, dislikes } = this.get(userId).preferences;
-    return this.events
-      .listUpcoming(this.now())
-      .filter((e) => (likes.length > 0 ? likes.includes(e.category) : !dislikes.includes(e.category)));
+  async recommendations(userId: number): Promise<Event[]> {
+    const { likes, dislikes } = (await this.get(userId)).preferences;
+    return (await this.events.listUpcoming(this.now())).filter((e) =>
+      likes.length > 0 ? likes.includes(e.category) : !dislikes.includes(e.category),
+    );
   }
 }

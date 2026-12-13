@@ -9,8 +9,8 @@ import { idParamSchema } from '../validation/eventSchemas.js';
 export function checkInRoutes(checkIns: CheckInService): Router {
   const router = Router();
 
-  router.post('/', requireHost, (req, res) => {
-    res.json(checkIns.checkIn(validate(checkInSchema, req.body).code, currentUser(req)));
+  router.post('/', requireHost, async (req, res) => {
+    res.json(await checkIns.checkIn(validate(checkInSchema, req.body).code, currentUser(req)));
   });
 
   return router;
@@ -20,8 +20,8 @@ export function checkInRoutes(checkIns: CheckInService): Router {
 export function eventAttendanceRoutes(checkIns: CheckInService): Router {
   const router = Router();
 
-  router.get('/:id/attendance', requireHost, (req, res) => {
-    res.json(checkIns.attendance(validate(idParamSchema, req.params.id), currentUser(req)));
+  router.get('/:id/attendance', requireHost, async (req, res) => {
+    res.json(await checkIns.attendance(validate(idParamSchema, req.params.id), currentUser(req)));
   });
 
   return router;

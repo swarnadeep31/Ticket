@@ -9,16 +9,16 @@ import { preferencesSchema } from '../validation/preferenceSchemas.js';
 export function meRoutes(stubWall: StubWallService, profiles: ProfileService): Router {
   const router = Router();
 
-  router.get('/', (req, res) => {
-    res.json(profiles.get(currentUser(req).id));
+  router.get('/', async (req, res) => {
+    res.json(await profiles.get(currentUser(req).id));
   });
 
-  router.put('/preferences', (req, res) => {
-    res.json(profiles.updatePreferences(currentUser(req).id, validate(preferencesSchema, req.body)));
+  router.put('/preferences', async (req, res) => {
+    res.json(await profiles.updatePreferences(currentUser(req).id, validate(preferencesSchema, req.body)));
   });
 
-  router.get('/stubs', (req, res) => {
-    res.json(stubWall.forUser(currentUser(req).id));
+  router.get('/stubs', async (req, res) => {
+    res.json(await stubWall.forUser(currentUser(req).id));
   });
 
   return router;
@@ -28,8 +28,8 @@ export function meRoutes(stubWall: StubWallService, profiles: ProfileService): R
 export function recommendationRoutes(profiles: ProfileService): Router {
   const router = Router();
 
-  router.get('/for-you', (req, res) => {
-    res.json(profiles.recommendations(currentUser(req).id));
+  router.get('/for-you', async (req, res) => {
+    res.json(await profiles.recommendations(currentUser(req).id));
   });
 
   return router;
