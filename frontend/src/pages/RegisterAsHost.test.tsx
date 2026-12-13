@@ -35,7 +35,7 @@ describe('RegisterPage roles and preferences', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     expect(await screen.findByText('Home page')).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual({
+    expect(JSON.parse(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/auth/register'))![1]!.body as string)).toEqual({
       name: 'Hana',
       email: 'hana@example.com',
       password: 'Password1!',

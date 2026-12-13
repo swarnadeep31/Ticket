@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
 import { PreferencePicker } from '../components/PreferencePicker';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import type { Preferences } from '../api/types';
 import { Megaphone, Ticket } from 'lucide-react';
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [role, setRole] = useState<'user' | 'owner'>('user');
@@ -16,6 +17,19 @@ export function RegisterPage() {
   const [busy, setBusy] = useState(false);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  /** Google sign-up uses the role and likes already chosen on this form. */
+  const signUpWithGoogle = async (credential: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithGoogle(credential, { role, preferences });
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -86,6 +100,7 @@ export function RegisterPage() {
           {busy ? 'Creating account…' : 'Create account'}
         </button>
       </form>
+      <GoogleSignInButton text="signup_with" onCredential={signUpWithGoogle} />
     </AuthShell>
   );
 }

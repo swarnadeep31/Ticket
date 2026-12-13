@@ -32,7 +32,7 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /log in/i }));
 
     expect(await screen.findByText('Home page')).toBeInTheDocument();
-    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+    expect(JSON.parse(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/auth/login'))![1]?.body as string)).toEqual({
       email: 'alice@example.com',
       password: 'Password1!',
     });

@@ -3,9 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
 import { play } from '../lib/sounds';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -15,19 +16,38 @@ export function LoginPage() {
   // Bumped on each failure so the form re-runs its shake animation.
   const [attempt, setAttempt] = useState(0);
 
+  const finish = () => {
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from ?? '/', { replace: true });
+  };
+
+  const fail = (err: unknown) => {
+    setError((err as Error).message);
+    setAttempt((n) => n + 1);
+    play('buzz');
+    setBusy(false);
+  };
+
+  const signInWithGoogle = async (credential: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithGoogle(credential);
+      finish();
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       await login(email, password);
-      const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ?? '/', { replace: true });
+      finish();
     } catch (err) {
-      setError((err as Error).message);
-      setAttempt((n) => n + 1);
-      play('buzz');
-      setBusy(false);
+      fail(err);
     }
   };
 
@@ -59,6 +79,7 @@ export function LoginPage() {
           {busy ? 'Logging in…' : 'Log in'}
         </button>
       </form>
+      <GoogleSignInButton text="signin_with" onCredential={signInWithGoogle} />
     </AuthShell>
   );
 }
