@@ -16,3 +16,10 @@ export const loginSchema = z.object({
   email,
   password: z.string().min(1, 'is required'),
 });
+
+export const googleSignInSchema = z.object({
+  credential: z.string('is required').min(1, 'is required'),
+  /** Only used when the Google sign-in creates a new account. */
+  role: z.enum(['user', 'owner']).catch('user').default('user'),
+  preferences: preferencesSchema.default({ likes: [], dislikes: [] }),
+});

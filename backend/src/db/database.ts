@@ -67,6 +67,9 @@ export async function openDatabase(client: MongoClient, dbName: string): Promise
 async function ensureIndexes(db: Db): Promise<void> {
   await Promise.all([
     db.collection(COLLECTIONS.users).createIndex({ email: 1 }, { unique: true }),
+    db
+      .collection(COLLECTIONS.users)
+      .createIndex({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } }),
     // Event codes are unique regardless of case.
     db.collection(COLLECTIONS.events).createIndex({ codeLower: 1 }, { unique: true }),
     db.collection(COLLECTIONS.events).createIndex({ startsAt: 1 }),

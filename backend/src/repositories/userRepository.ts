@@ -21,6 +21,7 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  /** Empty for accounts that only ever signed in with Google. */
   passwordHash: string;
   role: Role;
   preferences: Preferences;
@@ -39,6 +40,8 @@ export interface UserDocument {
   walletBalanceCents: number;
   likedCategories: EventCategory[];
   dislikedCategories: EventCategory[];
+  /** Google account id once the user has signed in with Google. */
+  googleId?: string | null;
 }
 
 const toUser = (doc: UserDocument): User => ({
@@ -58,7 +61,9 @@ export class UserRepository {
     return this.db.collection<UserDocument>(COLLECTIONS.users);
   }
 
-  async create(input: Omit<User, 'id' | 'preferences'> & { preferences?: Preferences }): Promise<User> {
+  async create(
+    input: Omit<User, 'id' | 'preferences'> & { preferences?: Preferences; googleId?: string },
+  ): Promise<User> {
     const preferences = input.preferences ?? NO_PREFERENCES;
     const doc: UserDocument = {
       _id: await this.db.nextId(COLLECTIONS.users),
@@ -70,6 +75,7 @@ export class UserRepository {
       walletBalanceCents: 0,
       likedCategories: preferences.likes,
       dislikedCategories: preferences.dislikes,
+      googleId: input.googleId ?? null,
     };
     await this.users.insertOne(doc, this.db.options());
     return toUser(doc);
@@ -90,6 +96,15 @@ export class UserRepository {
   async findByEmail(email: string): Promise<User | undefined> {
     const doc = await this.users.findOne({ email }, this.db.options());
     return doc ? toUser(doc) : undefined;
+  }
+
+  async findByGoogleId(googleId: string): Promise<User | undefined> {
+    const doc = await this.users.findOne({ googleId }, this.db.options());
+    return doc ? toUser(doc) : undefined;
+  }
+
+  async linkGoogle(id: number, googleId: string): Promise<void> {
+    await this.users.updateOne({ _id: id }, { $set: { googleId } }, this.db.options());
   }
 
   async findById(id: number): Promise<User | undefined> {
