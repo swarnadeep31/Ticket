@@ -25,6 +25,8 @@ export interface User {
   passwordHash: string;
   role: Role;
   preferences: Preferences;
+  /** False until a new account has been through the "choose your interests" step. */
+  onboarded: boolean;
 }
 
 export type PublicUser = Omit<User, 'passwordHash'>;
@@ -42,6 +44,8 @@ export interface UserDocument {
   dislikedCategories: EventCategory[];
   /** Google account id once the user has signed in with Google. */
   googleId?: string | null;
+  /** Missing on accounts created before onboarding existed; those count as onboarded. */
+  onboarded?: boolean;
 }
 
 const toUser = (doc: UserDocument): User => ({
@@ -51,6 +55,7 @@ const toUser = (doc: UserDocument): User => ({
   passwordHash: doc.passwordHash,
   role: doc.role,
   preferences: { likes: doc.likedCategories, dislikes: doc.dislikedCategories },
+  onboarded: doc.onboarded ?? true,
 });
 
 /** Persistence for user accounts. */
@@ -62,7 +67,12 @@ export class UserRepository {
   }
 
   async create(
-    input: Omit<User, 'id' | 'preferences'> & { preferences?: Preferences; googleId?: string },
+    input: Omit<User, 'id' | 'preferences' | 'onboarded'> & {
+      preferences?: Preferences;
+      googleId?: string;
+      /** Seeded and admin-created accounts can skip onboarding. */
+      onboarded?: boolean;
+    },
   ): Promise<User> {
     const preferences = input.preferences ?? NO_PREFERENCES;
     const doc: UserDocument = {
@@ -76,6 +86,7 @@ export class UserRepository {
       likedCategories: preferences.likes,
       dislikedCategories: preferences.dislikes,
       googleId: input.googleId ?? null,
+      onboarded: input.onboarded ?? false,
     };
     await this.users.insertOne(doc, this.db.options());
     return toUser(doc);
@@ -84,7 +95,8 @@ export class UserRepository {
   async updatePreferences(id: number, preferences: Preferences): Promise<void> {
     await this.users.updateOne(
       { _id: id },
-      { $set: { likedCategories: preferences.likes, dislikedCategories: preferences.dislikes } },
+      // Choosing interests (even none) is what completes onboarding.
+      { $set: { likedCategories: preferences.likes, dislikedCategories: preferences.dislikes, onboarded: true } },
       this.db.options(),
     );
   }
