@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from './ui/Button';
 import type { EventItem } from '../api/types';
 import { pluralize } from '../lib/format';
 import { Modal } from './Modal';
@@ -41,9 +42,9 @@ export function AddSeatsDialog({ event, onSubmit, onClose }: AddSeatsDialogProps
         {error && (
           <p role="alert" className="mt-3 rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>
         )}
-        <button type="submit" className="btn-accent mt-5 w-full" disabled={!valid || saving}>
+        <Button type="submit" variant="accent" className="mt-5 w-full" disabled={!valid || saving}>
           {saving ? 'Adding…' : 'Add seats'}
-        </button>
+        </Button>
       </form>
     </Modal>
   );

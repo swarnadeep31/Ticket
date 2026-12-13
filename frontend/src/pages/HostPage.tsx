@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { eventsApi, hostApi } from '../api/endpoints';
@@ -61,9 +62,9 @@ export function HostPage() {
             <Link to="/door" className="btn-ghost active:scale-95">
               <ScanLine aria-hidden className="h-4 w-4" /> Door
             </Link>
-            <button type="button" className="btn-accent active:scale-95" onClick={() => setDialog({ kind: 'create' })}>
+            <Button type="button" variant="accent" className="active:scale-95" onClick={() => setDialog({ kind: 'create' })}>
               <Plus aria-hidden className="h-4 w-4" /> New event
-            </button>
+            </Button>
           </>
         }
       />

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from './ui/Button';
 import { CATEGORIES, type Category, type EventInput, type EventItem } from '../api/types';
 import { categoryLabel } from '../lib/categories';
 import { toLocalInputValue } from '../lib/format';
@@ -96,9 +97,9 @@ export function EventFormDialog({ event, onSubmit, onClose }: EventFormDialogPro
         )}
         <div className="col-span-2 mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn-accent" disabled={saving}>
+          <Button type="submit" variant="accent" disabled={saving}>
             {saving ? 'Saving…' : editing ? 'Save changes' : 'Create event'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

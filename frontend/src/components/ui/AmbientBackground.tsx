@@ -1,10 +1,34 @@
-import { lazy, Suspense } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { useReducedMotion } from 'motion/react';
 
 // The WebGL shader is loaded only when it can actually run, keeping it out of the main bundle.
 const MeshGradient = lazy(() => import('@paper-design/shaders-react').then((m) => ({ default: m.MeshGradient })));
 
-const canUseWebGL = () => typeof window !== 'undefined' && typeof window.WebGLRenderingContext === 'function';
+let webgl2: boolean | undefined;
+/** True only if a WebGL2 context can really be created (it can exist yet be disabled). Checked once. */
+function canUseWebGL(): boolean {
+  if (webgl2 !== undefined) return webgl2;
+  try {
+    webgl2 =
+      typeof window !== 'undefined' &&
+      typeof window.WebGL2RenderingContext === 'function' &&
+      !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    webgl2 = false;
+  }
+  return webgl2;
+}
+
+/** If the shader fails at runtime anyway, show the static gradient instead of nothing. */
+class ShaderBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 const BRAND_COLORS = ['#1b1a17', '#ff5a36', '#5b3df5', '#2a2722'];
 
@@ -21,6 +45,7 @@ export function AmbientBackground({ className = '' }: { className?: string }) {
   return (
     <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
       {canUseWebGL() ? (
+        <ShaderBoundary fallback={fallback}>
         <Suspense fallback={fallback}>
           <MeshGradient
             colors={BRAND_COLORS}
@@ -31,6 +56,7 @@ export function AmbientBackground({ className = '' }: { className?: string }) {
             style={{ width: '100%', height: '100%' }}
           />
         </Suspense>
+        </ShaderBoundary>
       ) : (
         fallback
       )}

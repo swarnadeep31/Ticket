@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { useAuth } from '../auth/AuthContext';
 import { profileApi } from '../api/endpoints';
 import type { Preferences } from '../api/types';
@@ -47,9 +48,9 @@ export function ProfilePage() {
         <h2 className="text-lg font-extrabold">What you're into</h2>
         <p className="mb-4 mt-1 text-sm text-ink-soft">Likes shape "Picked for you"; dislikes are kept out of it. Search always shows everything.</p>
         <PreferencePicker value={preferences} onChange={setPreferences} />
-        <button type="button" className="btn-primary mt-6" onClick={save} disabled={saving}>
+        <Button type="button" variant="primary" className="mt-6" onClick={save} disabled={saving}>
           {saving ? 'Saving…' : 'Save preferences'}
-        </button>
+        </Button>
       </section>
       <section className="mt-6 flex items-center justify-between gap-4 rounded-[20px] bg-white p-6 shadow-soft">
         <div>

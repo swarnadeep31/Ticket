@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/endpoints';
@@ -10,6 +11,7 @@ import { useWallet } from '../wallet/WalletContext';
 import type { WaitlistEntry } from '../api/types';
 import { EmptyState, ErrorBanner, LoadingRows } from '../components/States';
 import { PageHeader } from '../components/ui/PageHeader';
+import { trackSpotlight } from '../components/ui/Spotlight';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { Hourglass, Repeat, ScanLine } from 'lucide-react';
 import { useToast } from '../components/Toast';
@@ -131,7 +133,7 @@ function WaitlistRow({ entry, onLeave, onClaim }: { entry: WaitlistEntry; onLeav
         </p>
       </div>
       {offered ? (
-        <button type="button" className="btn-accent" onClick={onClaim}>Claim seats</button>
+        <Button type="button" variant="accent" onClick={onClaim}>Claim seats</Button>
       ) : (
         <button type="button" className="btn-ghost" onClick={onLeave}>Leave line</button>
       )}
@@ -155,7 +157,8 @@ function BookingRow({
 
   return (
     <article
-      className={`t-rise flex flex-col gap-4 rounded-[20px] bg-white p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 sm:flex-row sm:items-center ${cancelled ? 'opacity-70' : ''}`}
+      onPointerMove={trackSpotlight}
+      className={`spotlight t-rise flex flex-col gap-4 rounded-[20px] bg-white p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 sm:flex-row sm:items-center ${cancelled ? 'opacity-70' : ''}`}
       style={{ '--i': index } as React.CSSProperties}
     >
       <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${style.chip}`}>
@@ -192,9 +195,9 @@ function BookingRow({
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           {!cancelled && (
-            <button type="button" className="btn-primary" onClick={onShowTicket}>
+            <Button type="button" variant="primary" onClick={onShowTicket}>
               View ticket
-            </button>
+            </Button>
           )}
           {booking.cancellable ? (
             <button type="button" className="btn-ghost text-coral-deep" onClick={onCancel}>

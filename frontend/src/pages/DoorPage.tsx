@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { Button } from '../components/ui/Button';
 import { useAuth } from '../auth/AuthContext';
 import { doorApi } from '../api/endpoints';
 import { ApiError } from '../api/client';
@@ -110,9 +111,9 @@ export function DoorPage() {
           onChange={(e) => setCode(e.target.value)}
           className="field flex-1 py-4 text-center font-mono text-2xl font-bold uppercase tracking-[0.2em] placeholder:tracking-[0.2em]"
         />
-        <button type="submit" className="btn-primary px-8 py-4 text-base" disabled={busy || !code.trim()}>
+        <Button type="submit" variant="primary" className="px-8 py-4 text-base" disabled={busy || !code.trim()} magnetic>
           {busy ? 'Checking…' : 'Admit'}
-        </button>
+        </Button>
       </form>
       {cameraScanningSupported && !scanning && (
         <button type="button" className="mt-3 text-sm font-semibold text-plum underline-offset-4 hover:underline" onClick={() => setScanning(true)}>

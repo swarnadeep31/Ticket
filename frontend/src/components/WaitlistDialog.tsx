@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from './ui/Button';
 import type { EventItem } from '../api/types';
 import { pluralize } from '../lib/format';
 import { Modal } from './Modal';
@@ -67,9 +68,9 @@ export function WaitlistDialog({ event, onConfirm, onClose }: WaitlistDialogProp
         {error && (
           <p role="alert" className="mt-4 rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>
         )}
-        <button type="submit" className="btn-accent mt-6 w-full py-3 text-base" disabled={busy}>
+        <Button type="submit" variant="accent" className="mt-6 w-full py-3 text-base" disabled={busy}>
           {busy ? 'Joining…' : 'Join the line'}
-        </button>
+        </Button>
       </form>
     </Modal>
   );

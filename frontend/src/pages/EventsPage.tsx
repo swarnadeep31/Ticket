@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useWallet } from '../wallet/WalletContext';
@@ -97,9 +98,9 @@ export function EventsPage() {
           <div className="flex flex-col gap-3 sm:items-end">
             <WalletCard />
             {isHost && (
-              <button type="button" className="btn-ghost self-start active:scale-95 sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
+              <Button type="button" variant="ghost" className="self-start active:scale-95 sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
                 <Plus aria-hidden className="h-4 w-4" /> New event
-              </button>
+              </Button>
             )}
           </div>
         }

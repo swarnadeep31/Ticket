@@ -5,6 +5,7 @@ import { eventsApi } from '../api/endpoints';
 import type { EventItem } from '../api/types';
 import { CATEGORY_STYLE } from '../lib/categories';
 import { CategoryIcon } from './ui/CategoryIcon';
+import { trackSpotlight } from './ui/Spotlight';
 import { dateParts, formatPrice } from '../lib/format';
 
 /** A horizontal row of upcoming events matching the user's liked categories. */
@@ -36,7 +37,8 @@ export function PickedForYou({ onSelect }: { onSelect: (event: EventItem) => voi
               <button
                 type="button"
                 onClick={() => onSelect(event)}
-                className="flex h-full w-full flex-col rounded-[20px] bg-white p-4 text-left shadow-soft transition duration-300 hover:-translate-y-1 active:scale-[0.98]"
+                onPointerMove={trackSpotlight}
+                className="spotlight flex h-full w-full flex-col rounded-[20px] bg-white p-4 text-left shadow-soft transition duration-300 hover:-translate-y-1 active:scale-[0.98]"
               >
                 <span className={`mb-3 flex h-8 w-8 items-center justify-center rounded-full ${style.chip}`}>
                   <CategoryIcon category={event.category} className="h-4 w-4" />

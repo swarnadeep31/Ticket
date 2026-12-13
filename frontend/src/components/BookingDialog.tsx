@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from './ui/Button';
 import { Minus, Plus, Wallet } from 'lucide-react';
 import type { Booking, EventItem } from '../api/types';
 import { formatDateTime, formatPrice, pluralize } from '../lib/format';
@@ -70,13 +71,13 @@ export function BookingDialog({ event, onConfirm, onClose, onViewTickets, onNeed
           )}
           <div className="mt-6 flex w-full flex-col gap-2 sm:flex-row">
             {onViewTickets && (
-              <button type="button" className="btn-ghost flex-1" onClick={onViewTickets}>
+              <Button type="button" variant="ghost" className="flex-1" onClick={onViewTickets}>
                 View my tickets
-              </button>
+              </Button>
             )}
-            <button type="button" className="btn-primary flex-1" onClick={onClose}>
+            <Button type="button" variant="primary" className="flex-1" onClick={onClose}>
               Done
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>

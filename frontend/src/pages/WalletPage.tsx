@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from '../components/ui/Button';
 import { useWallet } from '../wallet/WalletContext';
 import { useToast } from '../components/Toast';
 import { formatPrice } from '../lib/format';
@@ -92,9 +93,9 @@ export function WalletPage() {
             onChange={(e) => setCustom(e.target.value)}
             className="field flex-1 !border-paper/20 !bg-paper/10 !text-paper placeholder:!text-paper/50"
           />
-          <button type="submit" className="btn-accent" disabled={busy || !customValid}>
+          <Button type="submit" variant="accent" disabled={busy || !customValid}>
             Add money
-          </button>
+          </Button>
         </form>
         <p className="mt-3 text-xs text-paper/50">
           This is a demo wallet: no real payment is taken. Up to {formatPrice(MAX_TOP_UP)} per top-up.

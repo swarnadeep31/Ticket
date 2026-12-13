@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Repeat } from 'lucide-react';
+import { Button } from './ui/Button';
 import type { WaitlistEntry } from '../api/types';
 import { countdown } from '../lib/countdown';
 import { pluralize } from '../lib/format';
@@ -46,10 +47,10 @@ function OfferRow({ offer, now, onClaim }: { offer: WaitlistEntry; now: Date; on
         <span className="font-mono text-lg font-bold text-coral" aria-label="Time left to claim">
           {countdown(offer.offerExpiresAt!, now)}
         </span>
-        <button
-          type="button"
-          className="btn-accent"
-          disabled={busy}
+        <Button
+          variant="accent"
+          magnetic
+          loading={busy}
           onClick={async () => {
             setBusy(true);
             try {
@@ -59,8 +60,8 @@ function OfferRow({ offer, now, onClaim }: { offer: WaitlistEntry; now: Date; on
             }
           }}
         >
-          {busy ? 'Claiming…' : 'Claim seats'}
-        </button>
+          Claim seats
+        </Button>
       </div>
     </div>
   );

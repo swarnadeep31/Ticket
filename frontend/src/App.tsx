@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { MotionConfig } from 'motion/react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import { ToastProvider } from './components/Toast';
@@ -24,6 +25,8 @@ const DoorPage = page(() => import('./pages/DoorPage'), 'DoorPage');
 
 export default function App() {
   return (
+    // Every motion animation follows the OS "reduce motion" setting.
+    <MotionConfig reducedMotion="user">
     <AuthProvider>
       <WalletProvider>
       <WaitlistProvider>
@@ -56,5 +59,6 @@ export default function App() {
       </WaitlistProvider>
       </WalletProvider>
     </AuthProvider>
+    </MotionConfig>
   );
 }

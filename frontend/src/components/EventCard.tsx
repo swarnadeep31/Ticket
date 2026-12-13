@@ -3,6 +3,8 @@ import { bookingBlockReason, hasStarted } from '../lib/eventStatus';
 import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
 import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { CategoryIcon } from './ui/CategoryIcon';
+import { Button } from './ui/Button';
+import { trackSpotlight } from './ui/Spotlight';
 import { dateParts, formatPrice, formatTime, pluralize } from '../lib/format';
 
 interface AdminActions {
@@ -41,7 +43,8 @@ export function EventCard({ event, now, onBook, admin, waitlist, index = 0 }: Ev
 
   return (
     <article
-      className="t-rise group relative flex flex-col overflow-hidden rounded-[20px] bg-white shadow-soft transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(217,207,188,0.6),0_22px_45px_-20px_rgba(27,26,23,0.35)] sm:flex-row"
+      onPointerMove={trackSpotlight}
+      className="spotlight t-rise group relative flex flex-col overflow-hidden rounded-[20px] bg-white shadow-soft transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(217,207,188,0.6),0_22px_45px_-20px_rgba(27,26,23,0.35)] sm:flex-row"
       style={{ '--i': index } as React.CSSProperties}
     >
       <div className="flex flex-1 gap-4 p-5">
@@ -106,14 +109,9 @@ export function EventCard({ event, now, onBook, admin, waitlist, index = 0 }: Ev
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-soft">Per ticket</span>
           <span className="text-xl font-extrabold">{formatPrice(event.ticketPrice)}</span>
         </div>
-        <button
-          type="button"
-          className="btn-primary shrink-0 whitespace-nowrap active:scale-95"
-          disabled={blockReason !== null}
-          onClick={() => onBook(event)}
-        >
+        <Button className="shrink-0 whitespace-nowrap" disabled={blockReason !== null} onClick={() => onBook(event)}>
           {blockReason ?? 'Book tickets'}
-        </button>
+        </Button>
         {waitlist && !started && <WaitlistControl event={event} controls={waitlist} />}
       </div>
     </article>

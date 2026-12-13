@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
@@ -96,9 +97,9 @@ export function RegisterPage() {
         {error && (
           <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>
         )}
-        <button type="submit" className="btn-primary w-full py-3 text-base" disabled={busy}>
+        <Button type="submit" variant="primary" className="w-full py-3 text-base" disabled={busy} magnetic>
           {busy ? 'Creating account…' : 'Create account'}
-        </button>
+        </Button>
       </form>
       <GoogleSignInButton text="signup_with" onCredential={signUpWithGoogle} />
     </AuthShell>
