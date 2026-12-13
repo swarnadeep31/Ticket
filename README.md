@@ -105,7 +105,7 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 | -------- | ---------------------------------------------------------------------------------------- |
 | Runtime & tooling | **Bun** 1.2+: package manager (workspaces), script runner, backend runtime and backend test runner |
 | Backend  | TypeScript run directly by Bun, Express 5                                                |
-| Database | SQLite through the `node:sqlite` driver (built into Bun and Node): a real file database, no native build step |
+| Database | **MongoDB** (Atlas) through the official `mongodb` driver, with multi-document transactions |
 | Auth     | JSON Web Tokens (`jsonwebtoken`), bcrypt via Bun's native `Bun.password`                 |
 | Validation | `zod`                                                                                  |
 | Frontend | React 19, React Router, Tailwind CSS v4, Vite                                            |
@@ -122,7 +122,7 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 │   │   ├── config.ts            # environment configuration
 │   │   ├── errors.ts            # domain errors carrying HTTP status codes
 │   │   ├── money.ts             # decimal ↔ integer-cents helpers
-│   │   ├── db/                  # SQLite connection, migrations, transactions
+│   │   ├── db/                  # MongoDB connection, indexes, id counters, transactions
 │   │   ├── repositories/        # SQL persistence (users, events, bookings)
 │   │   ├── services/            # business rules (auth, events, bookings, waitlist,
 │   │   │                        #   check-in, stub wall, badges, ticket codes, tokens)
@@ -170,11 +170,11 @@ bun run dev                   # API on http://localhost:4000 + web app on http:/
 
 ### Configuration
 
-The backend runs without any configuration in development. For anything else, copy the example env file
-(Bun loads `.env` automatically):
+The backend needs a MongoDB connection string. Copy the example env file (Bun loads `.env` automatically)
+and set `MONGODB_URI` (and, for anything beyond local development, a long random `JWT_SECRET`):
 
 ```bash
-cp backend/.env.example backend/.env   # then set JWT_SECRET to a long random string
+cp backend/.env.example backend/.env
 ```
 
 Environment variables (`backend/.env`):
@@ -182,7 +182,8 @@ Environment variables (`backend/.env`):
 | Variable         | Default                 | Purpose                                         |
 | ---------------- | ----------------------- | ----------------------------------------------- |
 | `PORT`           | `4000`                  | API port                                        |
-| `DATABASE_FILE`  | `./data/events.db`      | SQLite database file (created automatically)    |
+| `MONGODB_URI`    | **required**            | MongoDB connection string (Atlas `mongodb+srv://…`) |
+| `MONGODB_DB`     | `stubs`                 | Database name inside the cluster                |
 | `JWT_SECRET`     | dev-only fallback       | Token signing secret (**required in production**) |
 | `JWT_EXPIRES_IN` | `1d`                    | Token lifetime                                  |
 | `CORS_ORIGIN`    | allow all               | Allowed browser origin, e.g. `http://localhost:5173` |
@@ -234,8 +235,10 @@ Latest results ([full report](docs/TEST_REPORT.md)):
 
 (The main uncovered frontend file is the camera scanner, which needs real camera hardware.)
 
-Backend tests exercise the real HTTP stack and a real SQLite engine. Each test gets its own fresh database,
-and one spec also checks that a file-backed database persists across restarts.
+Backend tests exercise the real HTTP stack against a real MongoDB: `bun test` starts a throw-away in-memory
+replica set ([mongodb-memory-server](https://github.com/typegoose/mongodb-memory-server); the first run downloads a
+`mongod` binary, about 90 MB, and caches it). Each test gets its own fresh database,
+so tests never see each other's data, and nothing ever touches your Atlas cluster.
 
 ## API reference
 
@@ -297,7 +300,7 @@ Categories: `concert`, `conference`, `sports`, `theatre`, `comedy`, `festival`, 
 - **Deleting an event** removes its bookings (`ON DELETE CASCADE`). The UI warns about this before deleting.
 - **Wallet.** Balances are integer cents with a non-negative `CHECK`. Every movement is written to a ledger with the balance it left. Charging happens in the same transaction as the seat change, so a short wallet (`402`) changes nothing. Cancelling, or deleting an upcoming event, refunds in full.
 - **Ownership.** Events record their `owner_id`. Hosts may manage only their own events; admins may manage all. Deleting a host keeps their events (owner set to null). Deleting a user cancels their upcoming bookings and releases any held seats.
-- **Safe migrations.** Migrations run with foreign keys switched off (node:sqlite enables them by default) so table rebuilds can't cascade deletes, then `foreign_key_check` runs before enforcement is switched back on.
+- **MongoDB design.** Documents keep small numeric ids (from a `counters` collection) so the API is stable. Uniqueness is enforced by indexes: emails, case-insensitive event codes, ticket codes, and one active waitlist place per user and event. Seat and wallet changes are atomic conditional updates, and multi-step operations (book + pay, cancel + refund + relay seats, deleting a user or event) run in transactions whose session is carried via `AsyncLocalStorage`, so services can nest them.
 - **Seat Relay fairness.** Freed seats go to the earliest waitlister whose party fits, are held for 30 minutes, and relay onwards on expiry or leave. Held seats are excluded from `seatsAvailable`. A user can hold one active place per event (partial unique index). Joining is refused while enough seats are publicly available.
 - **Check-in.** Codes are normalised (case, spaces, dashes, optional prefix) and validated against the code alphabet. Each ticket is admitted once, between 6h before and 12h after the start. Cancelled tickets are refused, and checked-in bookings can't be cancelled.
 - **Stub Wall.** "Attended" means a confirmed booking whose event has started. The favourite category is the most attended, with ties going to the most recent.
