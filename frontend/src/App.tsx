@@ -11,6 +11,7 @@ import { EmptyState } from './components/States';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { EventsPage } from './pages/EventsPage';
+import { OnboardingPage } from './pages/OnboardingPage';
 
 // Secondary pages load on demand so the first visit only downloads the essentials.
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
@@ -35,6 +36,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
             <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+            <Route path="/welcome" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
             <Route element={<RequireAuth><Layout /></RequireAuth>}>
               <Route index element={<EventsPage />} />
               <Route path="bookings" element={<MyBookingsPage />} />

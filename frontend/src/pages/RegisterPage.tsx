@@ -3,9 +3,7 @@ import { Button } from '../components/ui/Button';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
-import { PreferencePicker } from '../components/PreferencePicker';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import type { Preferences } from '../api/types';
 import { Megaphone, Ticket } from 'lucide-react';
 
 export function RegisterPage() {
@@ -13,18 +11,17 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [role, setRole] = useState<'user' | 'owner'>('user');
-  const [preferences, setPreferences] = useState<Preferences>({ likes: [], dislikes: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  /** Google sign-up uses the role and likes already chosen on this form. */
+  /** Google sign-up uses the role chosen on this form; interests come next, on /welcome. */
   const signUpWithGoogle = async (credential: string) => {
     setBusy(true);
     setError(null);
     try {
-      await loginWithGoogle(credential, { role, preferences });
+      await loginWithGoogle(credential, { role });
       navigate('/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -38,7 +35,7 @@ export function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      await register({ ...form, role, preferences });
+      await register({ ...form, role });
       navigate('/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -89,10 +86,6 @@ export function RegisterPage() {
           <label htmlFor="password" className="label">Password</label>
           <input id="password" type="password" autoComplete="new-password" required minLength={8} className="field" value={form.password} onChange={set('password')} />
           <p className="mt-1.5 text-xs text-ink-soft">At least 8 characters.</p>
-        </div>
-        <div>
-          <span className="label">What are you into?</span>
-          <PreferencePicker value={preferences} onChange={setPreferences} />
         </div>
         {error && (
           <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>

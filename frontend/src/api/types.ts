@@ -18,6 +18,8 @@ export interface User {
   role: Role;
   /** Missing on sessions saved before preferences existed. */
   preferences?: Preferences;
+  /** False until a new account has chosen (or skipped) its interests. */
+  onboarded?: boolean;
 }
 
 export interface Profile extends User {
