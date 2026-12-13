@@ -26,7 +26,7 @@ export function Modal({ title, subtitle, onClose, children }: ModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="t-backdrop fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -34,7 +34,7 @@ export function Modal({ title, subtitle, onClose, children }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-paper p-6 shadow-2xl sm:max-w-lg sm:rounded-3xl"
+        className="t-modal max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-paper p-6 shadow-2xl sm:max-w-lg sm:rounded-[28px]"
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>

@@ -48,6 +48,7 @@ async function seedDemoUser(db: Database, users: UserRepository, events: EventRe
     passwordHash: await hashPassword('Sam@12345'),
     role: 'user',
     preferences: { likes: ['concert', 'comedy', 'festival'], dislikes: ['conference'] },
+    onboarded: true,
   });
   await new WalletRepository(db).apply({
     userId: sam.id,
@@ -83,14 +84,14 @@ async function seed() {
   if (await users.findByEmail(email)) {
     console.log(`Admin ${email} already exists`);
   } else {
-    await users.create({ name: 'Administrator', email, passwordHash: await hashPassword(password), role: 'admin' });
+    await users.create({ name: 'Administrator', email, passwordHash: await hashPassword(password), role: 'admin', onboarded: true });
     console.log(`Created admin ${email}`);
   }
 
   const hostEmail = 'host@example.com';
   const host =
     (await users.findByEmail(hostEmail)) ??
-    (await users.create({ name: 'Harbour Live', email: hostEmail, passwordHash: await hashPassword('Host@12345'), role: 'owner' }));
+    (await users.create({ name: 'Harbour Live', email: hostEmail, passwordHash: await hashPassword('Host@12345'), role: 'owner', onboarded: true }));
 
   if ((await events.listUpcoming(new Date(0))).length === 0) {
     for (const e of SAMPLE_EVENTS) await events.create({ ...e, ownerId: host.id });

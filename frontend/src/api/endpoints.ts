@@ -25,7 +25,11 @@ type Token = string | null;
 export const authApi = {
   login: (credentials: { email: string; password: string }) =>
     apiRequest<Session>('/api/auth/login', { method: 'POST', body: credentials }),
-  register: (input: { name: string; email: string; password: string; role: 'user' | 'owner'; preferences: Preferences }) =>
+  /** Which sign-in providers the server has configured (the Google client id is public). */
+  providers: () => apiRequest<{ google: { clientId: string } | null }>('/api/auth/providers'),
+  google: (input: { credential: string; role?: 'user' | 'owner' }) =>
+    apiRequest<Session>('/api/auth/google', { method: 'POST', body: input }),
+  register: (input: { name: string; email: string; password: string; role: 'user' | 'owner' }) =>
     apiRequest<Session>('/api/auth/register', { method: 'POST', body: input }),
 };
 

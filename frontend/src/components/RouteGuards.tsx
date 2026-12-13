@@ -7,6 +7,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const location = useLocation();
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // New accounts choose their interests before anything else.
+  if (user.onboarded === false && location.pathname !== '/welcome') return <Navigate to="/welcome" replace />;
   return children;
 }
 

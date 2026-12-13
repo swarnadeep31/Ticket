@@ -1,12 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import type { EventItem } from '../api/types';
-import { formatDateTime, formatPrice } from '../lib/format';
+import { Button } from './ui/Button';
+import { Minus, Plus, Wallet } from 'lucide-react';
+import type { Booking, EventItem } from '../api/types';
+import { formatDateTime, formatPrice, pluralize } from '../lib/format';
+import { play } from '../lib/sounds';
 import { Modal } from './Modal';
+import { SlideToPay } from './ui/SlideToPay';
+import { SuccessCheck } from './ui/SuccessCheck';
 
 interface BookingDialogProps {
   event: EventItem;
-  onConfirm: (tickets: number) => Promise<void>;
+  /** Books and pays; may resolve with the booking to show its ticket code. */
+  onConfirm: (tickets: number) => Promise<Booking | void>;
   onClose: () => void;
+  /** Offered on the success screen. */
+  onViewTickets?: () => void;
   /** Offered when the party may be bigger than the seats left (Seat Relay). */
   onNeedMoreSeats?: () => void;
   /** Bookings are paid from the wallet; when known, totals above it are blocked. */
@@ -15,11 +23,11 @@ interface BookingDialogProps {
 }
 
 /** Lets the user choose how many tickets to book, within 1..seatsAvailable. */
-export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, walletBalance, onAddMoney }: BookingDialogProps) {
+export function BookingDialog({ event, onConfirm, onClose, onViewTickets, onNeedMoreSeats, walletBalance, onAddMoney }: BookingDialogProps) {
   const max = event.seatsAvailable;
   const [raw, setRaw] = useState('1');
-  const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [booked, setBooked] = useState<{ tickets: number; booking: Booking | null } | null>(null);
 
   const count = Number(raw);
   const valid = raw.trim() !== '' && Number.isInteger(count) && count >= 1 && count <= max;
@@ -27,18 +35,54 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, wall
   const canAfford = walletBalance == null || total <= walletBalance + 1e-9;
   const step = (delta: number) => setRaw(String(Math.min(max, Math.max(1, (valid ? count : 1) + delta))));
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
-    setSubmitting(true);
+  /** Pays; rethrows on failure so the slider springs back. */
+  const pay = async () => {
+    if (!valid || !canAfford) return;
     setServerError(null);
     try {
-      await onConfirm(count);
+      const booking = await onConfirm(count);
+      play('paid');
+      setBooked({ tickets: count, booking: booking ?? null });
     } catch (err) {
       setServerError((err as Error).message);
-      setSubmitting(false);
+      play('buzz');
+      throw err;
     }
   };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    pay().catch(() => {});
+  };
+
+  if (booked) {
+    return (
+      <Modal title="You're going!" onClose={onClose}>
+        <div className="flex flex-col items-center py-2 text-center">
+          <SuccessCheck size={72} className="text-mint" />
+          <p className="mt-4 text-lg font-bold">
+            {pluralize(booked.tickets, 'ticket')} for {event.name}
+          </p>
+          <p className="text-sm text-ink-soft">{formatDateTime(event.startsAt)}</p>
+          {booked.booking && (
+            <p className="mt-3 rounded-full bg-white px-4 py-1.5 font-mono text-sm font-bold tracking-widest shadow-soft">
+              {booked.booking.ticketCode}
+            </p>
+          )}
+          <div className="mt-6 flex w-full flex-col gap-2 sm:flex-row">
+            {onViewTickets && (
+              <Button type="button" variant="ghost" className="flex-1" onClick={onViewTickets}>
+                View my tickets
+              </Button>
+            )}
+            <Button type="button" variant="primary" className="flex-1" onClick={onClose}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={event.name} subtitle={`${event.venue} · ${formatDateTime(event.startsAt)}`} onClose={onClose}>
@@ -47,8 +91,8 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, wall
           Number of tickets
         </label>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label="Remove a ticket" className="btn-ghost h-12 w-12 !p-0 text-xl" onClick={() => step(-1)} disabled={!valid || count <= 1}>
-            −
+          <button type="button" aria-label="Remove a ticket" className="btn-ghost h-12 w-12 !p-0 active:scale-90" onClick={() => step(-1)} disabled={!valid || count <= 1}>
+            <Minus aria-hidden className="h-5 w-5" />
           </button>
           <input
             id="ticket-count"
@@ -63,8 +107,8 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, wall
             aria-describedby="ticket-help"
             className="field h-12 w-24 text-center text-lg font-bold"
           />
-          <button type="button" aria-label="Add a ticket" className="btn-ghost h-12 w-12 !p-0 text-xl" onClick={() => step(1)} disabled={valid && count >= max}>
-            +
+          <button type="button" aria-label="Add a ticket" className="btn-ghost h-12 w-12 !p-0 active:scale-90" onClick={() => step(1)} disabled={valid && count >= max}>
+            <Plus aria-hidden className="h-5 w-5" />
           </button>
           <span id="ticket-help" className="text-sm text-ink-soft">
             {max} available
@@ -98,26 +142,33 @@ export function BookingDialog({ event, onConfirm, onClose, onNeedMoreSeats, wall
           </p>
         )}
 
-        <div className="mt-6 flex items-end justify-between rounded-2xl bg-white p-4">
+        <div className="mt-6 flex items-end justify-between rounded-[20px] bg-white p-4 shadow-soft">
           <div className="text-sm text-ink-soft">
             {valid ? count : '–'} × {formatPrice(event.ticketPrice)}
           </div>
           <div className="text-right">
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-soft">Total</span>
-            <span data-testid="booking-total" className="text-2xl font-extrabold">
+            {/* Re-keyed on change so the new total cross-fades in (Transitions.dev number change). */}
+            <span key={total} data-testid="booking-total" className="t-reveal block text-2xl font-extrabold tabular-nums">
               {formatPrice(total)}
             </span>
           </div>
         </div>
 
+        <div className="mt-5">
+          <SlideToPay
+            label={`Slide to pay ${formatPrice(total)}`}
+            ariaLabel="Confirm booking"
+            disabled={!valid || !canAfford}
+            onConfirm={pay}
+          />
+        </div>
         {walletBalance != null && (
-          <p className="mt-3 text-center text-xs text-ink-soft">
-            💳 Paid from your wallet · balance {formatPrice(walletBalance)}
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-ink-soft">
+            <Wallet aria-hidden className="h-3.5 w-3.5" />
+            Paid from your wallet · balance {formatPrice(walletBalance)}
           </p>
         )}
-        <button type="submit" className="btn-accent mt-3 w-full py-3 text-base" disabled={!valid || !canAfford || submitting}>
-          {submitting ? 'Booking…' : 'Confirm booking'}
-        </button>
       </form>
     </Modal>
   );

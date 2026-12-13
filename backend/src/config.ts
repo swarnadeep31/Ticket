@@ -8,6 +8,8 @@ export interface Config {
   jwtSecret: string;
   jwtExpiresIn: SignOptions['expiresIn'];
   corsOrigin?: string;
+  /** OAuth client id for Sign in with Google; Google sign-in is off without it. */
+  googleClientId?: string;
 }
 
 const DEV_ONLY_SECRET = 'dev-only-insecure-secret';
@@ -27,5 +29,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     jwtSecret: env.JWT_SECRET ?? DEV_ONLY_SECRET,
     jwtExpiresIn: (env.JWT_EXPIRES_IN ?? '1d') as SignOptions['expiresIn'],
     corsOrigin: env.CORS_ORIGIN,
+    // `Client_ID` is accepted too, matching how the key was first named in .env.
+    googleClientId: env.GOOGLE_CLIENT_ID ?? env.Client_ID,
   };
 }

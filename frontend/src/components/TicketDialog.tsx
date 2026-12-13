@@ -5,6 +5,9 @@ import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
 import { buildIcs, downloadIcs } from '../lib/calendar';
 import { formatDateTime, formatPrice, pluralize } from '../lib/format';
 import { Modal } from './Modal';
+import { TiltCard } from './ui/TiltCard';
+import { CategoryIcon } from './ui/CategoryIcon';
+import { CalendarPlus } from 'lucide-react';
 
 /** The digital ticket: QR code and human-readable code to show at the door. */
 export function TicketDialog({ booking, onClose }: { booking: Booking; onClose: () => void }) {
@@ -36,11 +39,12 @@ export function TicketDialog({ booking, onClose }: { booking: Booking; onClose: 
 
   return (
     <Modal title="Your ticket" onClose={onClose}>
-      <div className="overflow-hidden rounded-3xl bg-white shadow-[0_1px_0_#d9cfbc]">
+      <TiltCard>
+      <div className="overflow-hidden rounded-3xl bg-white shadow-soft">
         <div className={`h-2 ${style.band}`} aria-hidden />
         <div className="p-5">
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.chip}`}>
-            <span aria-hidden>{style.glyph} </span>
+            <CategoryIcon category={booking.event.category} className="mr-1 inline h-3 w-3 align-[-1px]" />
             {categoryLabel(booking.event.category)}
           </span>
           <h3 className="mt-2 text-xl font-extrabold leading-tight">{booking.event.name}</h3>
@@ -69,16 +73,18 @@ export function TicketDialog({ booking, onClose }: { booking: Booking; onClose: 
           </p>
           {booking.checkedInAt && (
             <p className="mt-3 inline-block rounded-full bg-mint/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-mint">
-              ✓ Admitted {new Date(booking.checkedInAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+              Admitted {new Date(booking.checkedInAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
             </p>
           )}
         </div>
       </div>
 
+      </TiltCard>
+
       <p className="mt-4 text-center text-xs text-ink-soft">Show this code at the door. Each ticket can only be scanned once.</p>
       {!cancelled && (
         <button type="button" className="btn-ghost mt-4 w-full" onClick={addToCalendar}>
-          <span aria-hidden>📅</span> Add to calendar
+          <CalendarPlus aria-hidden className="h-4 w-4" /> Add to calendar
         </button>
       )}
     </Modal>

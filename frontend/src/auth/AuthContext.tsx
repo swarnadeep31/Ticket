@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi } from '../api/endpoints';
 import { setUnauthorizedHandler } from '../api/client';
-import type { EventItem, Preferences, Session, User } from '../api/types';
+import type { EventItem, Session, User } from '../api/types';
 
 const STORAGE_KEY = 'stubs.session';
 
@@ -15,6 +15,8 @@ interface AuthContextValue {
   canManage: (event: Pick<EventItem, 'ownerId'>) => boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /** Signs in (or up) with a Google ID token; the role only applies to new accounts. */
+  loginWithGoogle: (credential: string, signUp?: Pick<RegisterInput, 'role'>) => Promise<void>;
   /** Keeps the stored session in step after the user edits their profile. */
   updateUser: (changes: Partial<User>) => void;
   logout: () => void;
@@ -25,7 +27,6 @@ export interface RegisterInput {
   email: string;
   password: string;
   role: 'user' | 'owner';
-  preferences: Preferences;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -74,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session?.user.role === 'admin' || (session?.user.role === 'owner' && event.ownerId === session.user.id),
       login: async (email, password) => save(await authApi.login({ email, password })),
       register: async (input) => save(await authApi.register(input)),
+      loginWithGoogle: async (credential, signUp) => save(await authApi.google({ credential, ...signUp })),
       updateUser: (changes) => session && save({ ...session, user: { ...session.user, ...changes } }),
       logout,
     }),

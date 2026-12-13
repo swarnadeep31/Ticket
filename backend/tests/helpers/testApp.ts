@@ -6,6 +6,7 @@ import type { MongoClient } from 'mongodb';
 import { openDatabase, type Database } from '../../src/db/database.js';
 import { UserRepository } from '../../src/repositories/userRepository.js';
 import { hashPassword } from '../../src/services/passwordHasher.js';
+import type { GoogleTokenVerifier } from '../../src/services/googleVerifier.js';
 
 export const TEST_JWT_SECRET = 'test-secret';
 
@@ -30,10 +31,32 @@ export const freshDatabase = (): Promise<Database> => openDatabase(testClient(),
  * Builds a fresh app backed by its own throw-away MongoDB database, so tests
  * never see each other's data.
  */
-export async function buildTestApp(now = new Date('2030-01-01T10:00:00.000Z')): Promise<TestContext> {
+/**
+ * Stand-in for Google's token check: a credential "google:<sub>:<email>[:unverified]"
+ * verifies to that identity; anything else is rejected, like a forged token.
+ */
+export const fakeGoogleVerifier: GoogleTokenVerifier = {
+  async verify(credential) {
+    const [scheme, sub, email, flag] = credential.split(':');
+    if (scheme !== 'google' || !sub || !email) throw new Error('invalid token');
+    return { sub, email, emailVerified: flag !== 'unverified', name: `Google ${sub}` };
+  },
+};
+
+export const TEST_GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+
+export async function buildTestApp(
+  now = new Date('2030-01-01T10:00:00.000Z'),
+  { google = true }: { google?: boolean } = {},
+): Promise<TestContext> {
   const db = await freshDatabase();
   const clock = { now };
-  const app = createApp({ db, jwtSecret: TEST_JWT_SECRET, now: () => clock.now });
+  const app = createApp({
+    db,
+    jwtSecret: TEST_JWT_SECRET,
+    now: () => clock.now,
+    ...(google && { google: { clientId: TEST_GOOGLE_CLIENT_ID, verifier: fakeGoogleVerifier } }),
+  });
   return { app, db, clock };
 }
 

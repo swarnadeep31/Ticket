@@ -1,5 +1,9 @@
 import { CATEGORIES, type EventFilters as Filters } from '../api/types';
-import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
+import { categoryLabel } from '../lib/categories';
+import { ChevronDown, Search, X } from 'lucide-react';
+import { CategoryIcon } from './ui/CategoryIcon';
+import { SegmentedTabs } from './ui/SegmentedTabs';
+import type { Category } from '../api/types';
 
 interface EventFiltersProps {
   value: Filters;
@@ -14,35 +18,53 @@ export function EventFilters({ value, onChange }: EventFiltersProps) {
   return (
     <section aria-label="Search and filter events" className="space-y-4">
       <div className="relative">
-        <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-          <circle cx="9" cy="9" r="6" />
-          <path d="M14 14l4 4" strokeLinecap="round" />
-        </svg>
+        <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-soft" />
         <input
           type="search"
           aria-label="Search events by name"
           placeholder="Search events…"
           value={value.name ?? ''}
           onChange={set('name')}
-          className="field rounded-full py-3.5 pl-12 text-base shadow-sm"
+          className="field rounded-full py-3.5 pl-12 pr-11 text-base shadow-soft transition-shadow focus:shadow-[0_0_0_4px_rgba(255,90,54,0.12)] [&::-webkit-search-cancel-button]:hidden"
+        />
+        {value.name && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => onChange({ ...value, name: '' })}
+            className="t-reveal absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-soft transition hover:bg-ink/5 hover:text-ink"
+          >
+            <X aria-hidden className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        <SegmentedTabs<Category | ''>
+          role="group"
+          label="Category"
+          value={value.category ?? ''}
+          onChange={(category) => onChange({ ...value, category })}
+          tabs={[
+            { value: '', label: 'All' },
+            ...CATEGORIES.map((c) => ({
+              value: c,
+              label: (
+                <>
+                  <CategoryIcon category={c} className="h-3.5 w-3.5" /> {categoryLabel(c)}
+                </>
+              ),
+            })),
+          ]}
         />
       </div>
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Category">
-        <Chip active={!value.category} onClick={() => onChange({ ...value, category: '' })}>All</Chip>
-        {CATEGORIES.map((c) => (
-          <Chip key={c} active={value.category === c} onClick={() => onChange({ ...value, category: value.category === c ? '' : c })}>
-            <span aria-hidden>{CATEGORY_STYLE[c].glyph}</span> {categoryLabel(c)}
-          </Chip>
-        ))}
-      </div>
-
-      <details className="group rounded-2xl border border-line bg-white/60 open:bg-white">
+      <details className="group rounded-[20px] border border-line bg-white/60 transition-colors open:bg-white open:shadow-soft">
         <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold">
           More filters
-          <span className="text-ink-soft group-open:rotate-180 transition" aria-hidden>▾</span>
+          <ChevronDown aria-hidden className="h-4 w-4 text-ink-soft transition-transform duration-300 group-open:rotate-180" />
         </summary>
-        <div className="grid gap-4 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="t-reveal grid gap-4 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-1">
             <label className="label" htmlFor="f-venue">Venue</label>
             <input id="f-venue" className="field" placeholder="Any venue" value={value.venue ?? ''} onChange={set('venue')} />
@@ -72,20 +94,5 @@ export function EventFilters({ value, onChange }: EventFiltersProps) {
         </button>
       )}
     </section>
-  );
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
-        active ? 'bg-ink text-paper' : 'border border-line bg-white hover:border-ink/40'
-      }`}
-    >
-      {children}
-    </button>
   );
 }

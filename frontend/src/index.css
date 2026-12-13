@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/transitions.css';
 
 /* Design tokens: warm "ticket paper" palette with a coral accent. */
 @theme {
@@ -14,11 +15,22 @@
   --color-mint: #1f9d74;
   --color-plum: #5b3df5;
   --color-line: #d9cfbc;
+
+  /* Soft, wide card shadow (Horizon UI's shadow-3xl), with a hairline for definition on paper. */
+  --shadow-soft: 0 0 0 1px rgba(217, 207, 188, 0.45), 14px 17px 40px 4px rgba(112, 144, 176, 0.08);
 }
 
 @layer base {
   body {
     @apply bg-paper text-ink font-sans antialiased;
+    /* Warm ambient glow at the top of every page (static, so it costs nothing to scroll). */
+    background-image:
+      radial-gradient(60rem 28rem at 85% -8rem, rgba(255, 90, 54, 0.1), transparent 70%),
+      radial-gradient(50rem 26rem at -10% 0rem, rgba(91, 61, 245, 0.07), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  ::selection {
+    background: rgba(255, 90, 54, 0.22);
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-coral;
@@ -31,13 +43,13 @@
     disabled:cursor-not-allowed disabled:opacity-45;
 }
 @utility btn-primary {
-  @apply btn bg-ink text-paper hover:enabled:bg-coral active:enabled:scale-[0.98];
+  @apply btn bg-ink text-paper shadow-[0_6px_16px_-8px_rgba(27,26,23,0.55)] hover:enabled:bg-coral hover:enabled:shadow-[0_10px_24px_-10px_rgba(255,90,54,0.75)];
 }
 @utility btn-accent {
-  @apply btn bg-coral text-white hover:enabled:bg-coral-deep active:enabled:scale-[0.98];
+  @apply btn bg-gradient-to-br from-coral to-[#ff8a4c] text-white shadow-[0_8px_20px_-8px_rgba(255,90,54,0.7)] hover:enabled:shadow-[0_12px_28px_-8px_rgba(255,90,54,0.85)] hover:enabled:brightness-105;
 }
 @utility btn-ghost {
-  @apply btn border border-ink/15 bg-white/60 hover:enabled:border-ink/40;
+  @apply btn border border-ink/15 bg-white/70 backdrop-blur hover:enabled:border-ink/40 hover:enabled:bg-white;
 }
 @utility field {
   @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60
@@ -45,4 +57,27 @@
 }
 @utility label {
   @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-soft;
+}
+
+/* Cursor-following glow on cards: set --spot-x/--spot-y with trackSpotlight(). */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 300ms ease;
+  background: radial-gradient(22rem circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(255, 90, 54, 0.09), transparent 60%);
+  pointer-events: none;
+}
+.spotlight:hover::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spotlight::before { display: none; }
 }

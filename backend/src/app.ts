@@ -4,6 +4,7 @@ import type { SignOptions } from 'jsonwebtoken';
 import type { Database } from './db/database.js';
 import { UserRepository } from './repositories/userRepository.js';
 import { TokenService } from './services/tokenService.js';
+import type { GoogleTokenVerifier } from './services/googleVerifier.js';
 import { AuthService } from './services/authService.js';
 import { EventRepository } from './repositories/eventRepository.js';
 import { EventService } from './services/eventService.js';
@@ -36,6 +37,8 @@ export interface AppDependencies {
   corsOrigin?: string;
   /** Injectable clock so time-based rules are testable. */
   now?: () => Date;
+  /** Google sign-in; omitted when no client id is configured. */
+  google?: { clientId: string; verifier: GoogleTokenVerifier };
 }
 
 /** Composition root: wires repositories, services and routes together. */
@@ -45,10 +48,11 @@ export function createApp({
   jwtExpiresIn,
   corsOrigin,
   now = () => new Date(),
+  google,
 }: AppDependencies): Express {
   const users = new UserRepository(db);
   const tokens = new TokenService(jwtSecret, jwtExpiresIn);
-  const auth = new AuthService(users, tokens);
+  const auth = new AuthService(users, tokens, google?.verifier);
   const eventRepository = new EventRepository(db);
   const bookingRepository = new BookingRepository(db, eventRepository);
   const walletRepository = new WalletRepository(db);
@@ -75,7 +79,7 @@ export function createApp({
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
-  app.use('/api/auth', authRoutes(auth));
+  app.use('/api/auth', authRoutes(auth, google?.clientId));
   app.use(
     '/api/events',
     protectedApi,

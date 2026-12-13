@@ -1,16 +1,44 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
+import { play } from '../lib/sounds';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bumped on each failure so the form re-runs its shake animation.
+  const [attempt, setAttempt] = useState(0);
+
+  const finish = () => {
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from ?? '/', { replace: true });
+  };
+
+  const fail = (err: unknown) => {
+    setError((err as Error).message);
+    setAttempt((n) => n + 1);
+    play('buzz');
+    setBusy(false);
+  };
+
+  const signInWithGoogle = async (credential: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithGoogle(credential);
+      finish();
+    } catch (err) {
+      fail(err);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -18,11 +46,9 @@ export function LoginPage() {
     setError(null);
     try {
       await login(email, password);
-      const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ?? '/', { replace: true });
+      finish();
     } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
+      fail(err);
     }
   };
 
@@ -38,7 +64,7 @@ export function LoginPage() {
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form key={attempt} onSubmit={submit} className={`space-y-5 ${attempt > 0 ? 't-shake' : ''}`}>
         <div>
           <label htmlFor="email" className="label">Email</label>
           <input id="email" type="email" autoComplete="email" required className="field" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -50,10 +76,11 @@ export function LoginPage() {
         {error && (
           <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>
         )}
-        <button type="submit" className="btn-primary w-full py-3 text-base" disabled={busy}>
+        <Button type="submit" variant="primary" className="w-full py-3 text-base" disabled={busy} magnetic>
           {busy ? 'Logging in…' : 'Log in'}
-        </button>
+        </Button>
       </form>
+      <GoogleSignInButton text="signin_with" onCredential={signInWithGoogle} />
     </AuthShell>
   );
 }

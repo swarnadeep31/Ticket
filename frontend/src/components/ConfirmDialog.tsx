@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from './ui/Button';
 import { Modal } from './Modal';
 
 interface ConfirmDialogProps {
@@ -39,9 +40,9 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Go 
         <button type="button" className="btn-ghost" onClick={onClose}>
           {cancelLabel}
         </button>
-        <button type="button" className="btn-accent" onClick={confirm} disabled={busy}>
+        <Button type="button" variant="accent" onClick={confirm} disabled={busy}>
           {busy ? 'Working…' : confirmLabel}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

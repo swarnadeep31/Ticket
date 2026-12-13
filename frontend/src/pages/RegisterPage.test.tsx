@@ -43,7 +43,7 @@ describe('RegisterPage', () => {
     renderRegister();
     await fillForm('short');
     expect(screen.getByRole('alert')).toHaveTextContent(/at least 8 characters/i);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/auth/register'))).toBe(false);
   });
 
   it('shows a duplicate email error from the server', async () => {

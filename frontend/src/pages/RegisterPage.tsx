@@ -1,20 +1,33 @@
 import { useState, type FormEvent } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
-import { PreferencePicker } from '../components/PreferencePicker';
-import type { Preferences } from '../api/types';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { Megaphone, Ticket } from 'lucide-react';
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [role, setRole] = useState<'user' | 'owner'>('user');
-  const [preferences, setPreferences] = useState<Preferences>({ likes: [], dislikes: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  /** Google sign-up uses the role chosen on this form; interests come next, on /welcome. */
+  const signUpWithGoogle = async (credential: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithGoogle(credential, { role });
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -22,7 +35,7 @@ export function RegisterPage() {
     setBusy(true);
     setError(null);
     try {
-      await register({ ...form, role, preferences });
+      await register({ ...form, role });
       navigate('/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -45,17 +58,17 @@ export function RegisterPage() {
           <legend className="label">I want to</legend>
           <div className="grid grid-cols-2 gap-2">
             {([
-              ['user', '🎟️', "I'm here for tickets"],
-              ['owner', '🎤', 'I host events'],
-            ] as const).map(([value, glyph, text]) => (
+              ['user', Ticket, "I'm here for tickets"],
+              ['owner', Megaphone, 'I host events'],
+            ] as const).map(([value, Icon, text]) => (
               <label
                 key={value}
-                className={`flex cursor-pointer flex-col gap-1 rounded-2xl border-2 p-3 text-sm font-semibold transition ${
-                  role === value ? 'border-ink bg-white' : 'border-line hover:border-ink/40'
+                className={`flex cursor-pointer flex-col gap-1.5 rounded-2xl border-2 p-3 text-sm font-semibold transition active:scale-[0.98] ${
+                  role === value ? 'border-ink bg-white shadow-soft' : 'border-line hover:border-ink/40'
                 }`}
               >
                 <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
-                <span aria-hidden className="text-xl">{glyph}</span>
+                <Icon aria-hidden className={`h-5 w-5 transition-colors ${role === value ? 'text-coral' : 'text-ink-soft'}`} />
                 {text}
               </label>
             ))}
@@ -74,17 +87,14 @@ export function RegisterPage() {
           <input id="password" type="password" autoComplete="new-password" required minLength={8} className="field" value={form.password} onChange={set('password')} />
           <p className="mt-1.5 text-xs text-ink-soft">At least 8 characters.</p>
         </div>
-        <div>
-          <span className="label">What are you into?</span>
-          <PreferencePicker value={preferences} onChange={setPreferences} />
-        </div>
         {error && (
           <p role="alert" className="rounded-xl bg-coral/10 px-3 py-2 text-sm text-coral-deep">{error}</p>
         )}
-        <button type="submit" className="btn-primary w-full py-3 text-base" disabled={busy}>
+        <Button type="submit" variant="primary" className="w-full py-3 text-base" disabled={busy} magnetic>
           {busy ? 'Creating account…' : 'Create account'}
-        </button>
+        </Button>
       </form>
+      <GoogleSignInButton text="signup_with" onCredential={signUpWithGoogle} />
     </AuthShell>
   );
 }

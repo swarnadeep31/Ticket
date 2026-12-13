@@ -76,6 +76,26 @@ Early Bird, Culture Vulture and Scanned In. Badges are a declarative rule list, 
 - **Admins** (the site owner) get an **Admin panel** with site-wide numbers, every user (change role, delete account), every event (edit, delete) and every booking.
 - Everyone has a **demo wallet**: add money (no real payment gateway yet), see the balance in the header and on the home screen, pay for tickets from it, and get automatic refunds on cancellation or when an event is cancelled.
 
+### 🔐 Sign in with Google
+
+Google's own "Sign in with Google" button sits on the login and sign-up pages. The backend verifies Google's ID token
+itself: signature against Google's public keys, issuer, expiry, and that it was issued for this app. Then it signs the
+person in, creates their account (keeping the role and likes chosen on the sign-up form), or links Google to an existing
+account with the same verified email. The client id is served by `GET /api/auth/providers`, so only the backend needs it
+(`GOOGLE_CLIENT_ID`). No client secret is used. In Google Cloud Console, add your site (and `http://localhost:5173`) as
+**Authorized JavaScript origins** on a *Web application* OAuth client.
+
+### ✨ Motion and feel
+
+Built with [motion](https://motion.dev) and Lucide icons, plus adapted pieces from [Transitions.dev](https://transitions.dev),
+[beUI](https://github.com/starc007/ui-components), [Bencho](https://bencho.dev) and [Horizon UI](https://github.com/horizon-ui/horizon-tailwind-react)
+(see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)):
+
+- **Loading and transitions:** skeletons that cross-fade into content, staggered lists, page transitions, a sliding nav pill.
+- **Feedback:** animated balances, a slide-to-pay checkout with a success check, rolling-text and magnetic buttons, cursor spotlights on cards, a tilting digital ticket, a live mesh-gradient background (WebGL, with a static fallback).
+- **Sound:** subtle interface sounds for payments and door scans, switchable in Profile.
+- **Reduced motion:** everything respects the OS setting.
+
 ## Features
 
 **Everyone (signed in)**
@@ -184,6 +204,7 @@ Environment variables (`backend/.env`):
 | `PORT`           | `4000`                  | API port                                        |
 | `MONGODB_URI`    | **required**            | MongoDB connection string (Atlas `mongodb+srv://…`) |
 | `MONGODB_DB`     | `stubs`                 | Database name inside the cluster                |
+| `GOOGLE_CLIENT_ID` | unset (Google off)    | OAuth client id for Sign in with Google         |
 | `JWT_SECRET`     | dev-only fallback       | Token signing secret (**required in production**) |
 | `JWT_EXPIRES_IN` | `1d`                    | Token lifetime                                  |
 | `CORS_ORIGIN`    | allow all               | Allowed browser origin, e.g. `http://localhost:5173` |
@@ -249,6 +270,8 @@ Errors are always JSON: `{ "error": "human readable message" }`, with an optiona
 | ------ | ---------------------------- | ------ | ----------- |
 | POST   | `/api/auth/register`         | public | `{ name, email, password }` → `201 { user, token }` |
 | POST   | `/api/auth/login`            | public | `{ email, password }` → `{ user, token }` |
+| GET    | `/api/auth/providers`        | public | `{ google: { clientId } \| null }` |
+| POST   | `/api/auth/google`           | public | `{ credential, role?, preferences? }` → `{ user, token }` (201 when the account is new) |
 | GET    | `/api/events`                | user   | Upcoming events, soonest first |
 | GET    | `/api/events/search`         | user   | Query: `name`, `venue`, `category`, `from`, `to`, `minPrice`, `maxPrice` |
 | GET    | `/api/events/:id`            | user   | One event |

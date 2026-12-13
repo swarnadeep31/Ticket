@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { eventsApi, hostApi } from '../api/endpoints';
@@ -6,7 +7,11 @@ import type { EventItem, EventWithStats } from '../api/types';
 import { AddSeatsDialog } from '../components/AddSeatsDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EventFormDialog } from '../components/EventFormDialog';
-import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
+import { EmptyState, ErrorBanner, LoadingRows } from '../components/States';
+import { Banknote, CalendarDays, Pencil, Plus, ScanLine, Ticket, Trash2 } from 'lucide-react';
+import { PageHeader } from '../components/ui/PageHeader';
+import { StatWidget } from '../components/ui/StatWidget';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { useToast } from '../components/Toast';
 import { CATEGORY_STYLE } from '../lib/categories';
 import { formatDateTime, formatPrice, pluralize } from '../lib/format';
@@ -45,33 +50,49 @@ export function HostPage() {
 
   return (
     <>
-      <section className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Your events</h1>
-          {events && events.length > 0 && (
-            <p className="mt-2 text-ink-soft">
-              {`${pluralize(events.length, 'event')} · ${pluralize(totals.tickets, 'ticket')} sold · ${formatPrice(totals.revenue)} in sales`}
-            </p>
-          )}
+      <PageHeader
+        title="Your events"
+        subtitle={
+          events && events.length > 0
+            ? `${pluralize(events.length, 'event')} · ${pluralize(totals.tickets, 'ticket')} sold · ${formatPrice(totals.revenue)} in sales`
+            : undefined
+        }
+        actions={
+          <>
+            <Link to="/door" className="btn-ghost active:scale-95">
+              <ScanLine aria-hidden className="h-4 w-4" /> Door
+            </Link>
+            <Button type="button" variant="accent" className="active:scale-95" onClick={() => setDialog({ kind: 'create' })}>
+              <Plus aria-hidden className="h-4 w-4" /> New event
+            </Button>
+          </>
+        }
+      />
+
+      {events && events.length > 0 && (
+        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <StatWidget index={0} id="host-events" label="Events" value={events.length} icon={<CalendarDays className="h-5 w-5" />} />
+          <StatWidget index={1} id="host-tickets" label="Tickets sold" value={totals.tickets} icon={<Ticket className="h-5 w-5" />} />
+          <StatWidget index={2} id="host-revenue" label="Sales" value={totals.revenue} format={formatPrice} icon={<Banknote className="h-5 w-5" />} />
         </div>
-        <div className="flex gap-2">
-          <Link to="/door" className="btn-ghost">📷 Door</Link>
-          <button type="button" className="btn-accent" onClick={() => setDialog({ kind: 'create' })}>
-            <span aria-hidden>+</span> New event
-          </button>
-        </div>
-      </section>
+      )}
 
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {!error && events === null && <LoadingGrid />}
+      {!error && events === null && <LoadingRows />}
       {events?.length === 0 && <EmptyState title="No events yet">Create your first event and it will show up here.</EmptyState>}
       {events && events.length > 0 && (
-        <ul className="space-y-3">
-          {events.map((event) => {
+        <ul aria-label="Your events" className="space-y-3">
+          {events.map((event, i) => {
             const past = new Date(event.startsAt).getTime() <= now;
             return (
-              <li key={event.id} className={`flex flex-col gap-4 rounded-3xl bg-white p-5 shadow-[0_1px_0_#d9cfbc] md:flex-row md:items-center ${past ? 'opacity-70' : ''}`}>
-                <span aria-hidden className={`h-12 w-1.5 shrink-0 rounded-full max-md:hidden ${CATEGORY_STYLE[event.category].band}`} />
+              <li
+                key={event.id}
+                style={{ '--i': i } as React.CSSProperties}
+                className={`t-rise flex flex-col gap-4 rounded-[20px] bg-white p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 md:flex-row md:items-center ${past ? 'opacity-70' : ''}`}
+              >
+                <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full max-md:hidden ${CATEGORY_STYLE[event.category].chip}`}>
+                  <CategoryIcon category={event.category} className="h-5 w-5" />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] font-bold text-ink-soft">{event.code}{past && ' · ENDED'}</p>
                   <p className="truncate text-lg font-bold">{event.name}</p>
@@ -96,9 +117,9 @@ export function HostPage() {
                 </dl>
                 {!past && (
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setDialog({ kind: 'edit', event })}>Edit</button>
-                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setDialog({ kind: 'seats', event })}>Add seats</button>
-                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs text-coral-deep" onClick={() => setDialog({ kind: 'delete', event })}>Delete</button>
+                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs active:scale-95" onClick={() => setDialog({ kind: 'edit', event })}><Pencil aria-hidden className="h-3 w-3" />Edit</button>
+                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs active:scale-95" onClick={() => setDialog({ kind: 'seats', event })}><Plus aria-hidden className="h-3 w-3" />Add seats</button>
+                    <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs text-coral-deep active:scale-95" onClick={() => setDialog({ kind: 'delete', event })}><Trash2 aria-hidden className="h-3 w-3" />Delete</button>
                   </div>
                 )}
               </li>

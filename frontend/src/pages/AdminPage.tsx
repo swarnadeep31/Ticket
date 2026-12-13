@@ -5,7 +5,12 @@ import { adminApi, eventsApi } from '../api/endpoints';
 import type { AdminBooking, AdminUser, EventItem, EventWithStats, Role, SiteOverview } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EventFormDialog } from '../components/EventFormDialog';
-import { ErrorBanner, LoadingGrid } from '../components/States';
+import { ErrorBanner, LoadingRows } from '../components/States';
+import { BarChart3, Banknote, CalendarDays, ScanLine, Ticket, Users, Wallet, Megaphone } from 'lucide-react';
+import { BarChart } from '../components/ui/BarChart';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatWidget } from '../components/ui/StatWidget';
 import { useToast } from '../components/Toast';
 import { formatDateTime, formatPrice } from '../lib/format';
 
@@ -64,45 +69,66 @@ export function AdminPage() {
   };
 
   if (error) return <ErrorBanner message={error} onRetry={load} />;
-  if (!overview) return <LoadingGrid />;
+  if (!overview) return <LoadingRows rows={4} />;
 
   return (
     <>
-      <section className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Admin</h1>
-          <p className="mt-2 text-ink-soft">Everything happening on stubs, in one place.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/host" className="btn-ghost">Your events</Link>
-          <Link to="/door" className="btn-ghost">📷 Door</Link>
-        </div>
-      </section>
+      <PageHeader
+        title="Admin"
+        subtitle="Everything happening on stubs, in one place."
+        actions={
+          <>
+            <Link to="/host" className="btn-ghost active:scale-95">
+              <Megaphone aria-hidden className="h-4 w-4" /> Your events
+            </Link>
+            <Link to="/door" className="btn-ghost active:scale-95">
+              <ScanLine aria-hidden className="h-4 w-4" /> Door
+            </Link>
+          </>
+        }
+      />
 
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat id="users" label="Users" value={String(overview.users.total)} note={`${overview.users.owner} hosts · ${overview.users.admin} admins`} />
-        <Stat id="events" label="Events" value={String(overview.events.total)} note={`${overview.events.upcoming} upcoming`} />
-        <Stat id="tickets" label="Tickets sold" value={String(overview.ticketsSold)} note={`${overview.bookings.confirmed} bookings · ${overview.bookings.cancelled} cancelled`} />
-        <Stat id="revenue" label="Revenue" value={formatPrice(overview.revenue)} note="confirmed bookings" />
-        <Stat id="wallets" label="In wallets" value={formatPrice(overview.walletBalances)} note="demo money" />
-      </dl>
-
-      <div role="tablist" aria-label="Admin sections" className="mt-10 flex gap-2 border-b border-line">
-        {(['users', 'events', 'bookings'] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            type="button"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-ink text-ink' : 'border-transparent text-ink-soft hover:text-ink'}`}
-          >
-            {t} <span className="text-ink-soft">({t === 'users' ? users.length : t === 'events' ? events.length : bookings.length})</span>
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatWidget index={0} id="users" label="Users" value={overview.users.total} note={`${overview.users.owner} hosts · ${overview.users.admin} admins`} icon={<Users className="h-5 w-5" />} />
+        <StatWidget index={1} id="events" label="Events" value={overview.events.total} note={`${overview.events.upcoming} upcoming`} icon={<CalendarDays className="h-5 w-5" />} />
+        <StatWidget index={2} id="tickets" label="Tickets sold" value={overview.ticketsSold} note={`${overview.bookings.confirmed} bookings · ${overview.bookings.cancelled} cancelled`} icon={<Ticket className="h-5 w-5" />} />
+        <StatWidget index={3} id="revenue" label="Revenue" value={overview.revenue} format={formatPrice} note="confirmed bookings" icon={<Banknote className="h-5 w-5" />} />
+        <StatWidget index={4} id="wallets" label="In wallets" value={overview.walletBalances} format={formatPrice} note="demo money" icon={<Wallet className="h-5 w-5" />} />
       </div>
 
-      <div role="tabpanel" className="mt-4 overflow-x-auto rounded-3xl bg-white shadow-[0_1px_0_#d9cfbc]">
+      {events.some((e) => e.revenue > 0) && (
+        <section className="t-rise mt-6 rounded-[20px] bg-white p-5 shadow-soft" style={{ '--i': 5 } as React.CSSProperties}>
+          <h2 className="mb-4 flex items-center gap-2 font-extrabold">
+            <BarChart3 aria-hidden className="h-4 w-4 text-coral-deep" /> Top events by revenue
+          </h2>
+          <BarChart
+            label="Top events by revenue"
+            format={formatPrice}
+            data={[...events]
+              .sort((a, b) => b.revenue - a.revenue)
+              .slice(0, 5)
+              .map((e) => ({ label: e.name, value: e.revenue }))}
+          />
+        </section>
+      )}
+
+      <div className="mt-10 overflow-x-auto">
+        <SegmentedTabs<Tab>
+          label="Admin sections"
+          value={tab}
+          onChange={setTab}
+          tabs={(['users', 'events', 'bookings'] as const).map((t) => ({
+            value: t,
+            label: (
+              <span className="capitalize">
+                {t} <span className="text-ink-soft">({t === 'users' ? users.length : t === 'events' ? events.length : bookings.length})</span>
+              </span>
+            ),
+          }))}
+        />
+      </div>
+
+      <div key={tab} role="tabpanel" className="t-reveal mt-4 overflow-x-auto rounded-[20px] bg-white shadow-soft">
         {tab === 'users' && (
           <Table head={['Name', 'Email', 'Role', 'Wallet', 'Bookings', 'Hosting', '']}>
             {users.map((u) => {
@@ -217,16 +243,6 @@ export function AdminPage() {
         />
       )}
     </>
-  );
-}
-
-function Stat({ id, label, value, note }: { id: string; label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-3xl bg-white p-4 shadow-[0_1px_0_#d9cfbc]">
-      <dt className="text-xs font-semibold uppercase tracking-wider text-ink-soft">{label}</dt>
-      <dd data-testid={`stat-${id}`} className="mt-1 text-2xl font-extrabold">{value}</dd>
-      <dd className="text-xs text-ink-soft">{note}</dd>
-    </div>
   );
 }
 
