@@ -7,7 +7,7 @@ import { RegisterPage } from './RegisterPage';
 import { mockFetch } from '../test/mockFetch';
 
 describe('RegisterPage roles and preferences', () => {
-  it('sends the chosen role and liked/disliked categories', async () => {
+  it('sends the chosen role, without asking for interests on the form', async () => {
     const fetchMock = mockFetch({
       'POST /api/auth/register': () => ({
         status: 201,
@@ -29,9 +29,6 @@ describe('RegisterPage roles and preferences', () => {
     await userEvent.type(screen.getByLabelText(/^name/i), 'Hana');
     await userEvent.type(screen.getByLabelText(/email/i), 'hana@example.com');
     await userEvent.type(screen.getByLabelText(/password/i), 'Password1!');
-    await userEvent.click(screen.getByRole('button', { name: /comedy/i }));
-    await userEvent.click(screen.getByRole('button', { name: /sports/i }));
-    await userEvent.click(screen.getByRole('button', { name: /sports/i }));
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     expect(await screen.findByText('Home page')).toBeInTheDocument();
@@ -40,7 +37,8 @@ describe('RegisterPage roles and preferences', () => {
       email: 'hana@example.com',
       password: 'Password1!',
       role: 'owner',
-      preferences: { likes: ['comedy'], dislikes: ['sports'] },
     });
+    // Interests are chosen on the onboarding page after sign-up, not on this form.
+    expect(screen.queryByRole('group', { name: /event preferences/i })).not.toBeInTheDocument();
   });
 });

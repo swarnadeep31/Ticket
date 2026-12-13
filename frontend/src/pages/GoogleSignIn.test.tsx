@@ -61,7 +61,7 @@ describe('Sign in with Google', () => {
     expect(JSON.parse(localStorage.getItem('stubs.session')!).token).toBe('t');
   });
 
-  it('signs up with the role and likes chosen on the form', async () => {
+  it('signs up with the role chosen on the form', async () => {
     const google = installFakeGoogle();
     const fetchMock = mockFetch({
       'GET /api/auth/providers': () => ({ body: { google: { clientId: 'cid' } } }),
@@ -70,17 +70,12 @@ describe('Sign in with Google', () => {
     renderAt('/register');
 
     await userEvent.click(screen.getByRole('radio', { name: /i host events/i }));
-    await userEvent.click(screen.getByRole('button', { name: /comedy/i }));
     await waitFor(() => expect(google.renderButton).toHaveBeenCalled());
     await act(async () => google.config!.callback({ credential: 'tok' }));
 
     await screen.findByText('Home page');
     const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/auth/google'))!;
-    expect(JSON.parse(call[1]!.body as string)).toEqual({
-      credential: 'tok',
-      role: 'owner',
-      preferences: { likes: ['comedy'], dislikes: [] },
-    });
+    expect(JSON.parse(call[1]!.body as string)).toEqual({ credential: 'tok', role: 'owner' });
   });
 
   it('shows the error if the server refuses the Google account', async () => {
