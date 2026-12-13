@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { HostPage } from './HostPage';
 import { mockFetch } from '../test/mockFetch';
 import { renderSignedIn } from '../test/renderWithProviders';
@@ -14,9 +14,11 @@ describe('HostPage', () => {
     });
     renderSignedIn(<HostPage />, 'owner');
 
-    expect(await screen.findByText('Harbour Jam')).toBeInTheDocument();
-    expect(screen.getByText('3 sold')).toBeInTheDocument();
-    expect(screen.getByText('$60.00')).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: /your events/i });
+    expect(within(list).getByText('Harbour Jam')).toBeInTheDocument();
+    expect(within(list).getByText('3 sold')).toBeInTheDocument();
+    expect(within(list).getByText('$60.00')).toBeInTheDocument();
+    expect(screen.getByTestId('stat-host-revenue')).toHaveTextContent('$60.00');
     expect(screen.getByRole('button', { name: /new event/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /door/i })).toHaveAttribute('href', '/door');
   });

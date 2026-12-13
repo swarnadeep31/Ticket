@@ -5,6 +5,12 @@ import { ApiError } from '../api/client';
 import type { Attendance, CheckInResult } from '../api/types';
 import { CameraScanner, cameraScanningSupported } from '../components/CameraScanner';
 import { pluralize } from '../lib/format';
+import { play } from '../lib/sounds';
+import { Camera } from 'lucide-react';
+import { motion } from 'motion/react';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SuccessCheck } from '../components/ui/SuccessCheck';
+import { EASE_OUT } from '../lib/motion';
 
 interface ScanLogEntry {
   id: number;
@@ -38,6 +44,8 @@ export function DoorPage() {
   const [attendance, setAttendance] = useState<(Attendance & { eventName: string }) | null>(null);
   const [log, setLog] = useState<ScanLogEntry[]>([]);
   const [scanning, setScanning] = useState(false);
+  // Re-keys the result card so every scan replays its entrance (check or shake).
+  const [scanId, setScanId] = useState(0);
 
   const record = (entry: Omit<ScanLogEntry, 'id' | 'at'>) =>
     setLog((list) => [{ ...entry, id: Date.now() + Math.random(), at: new Date() }, ...list].slice(0, 8));
@@ -50,12 +58,16 @@ export function DoorPage() {
       try {
         const result = await doorApi.checkIn(token, typed);
         setOutcome({ kind: 'admitted', result });
+        setScanId((n) => n + 1);
+        play('landed');
         record({ code: result.booking.ticketCode, ok: true, message: `Admitted ${result.holder.name}` });
         const stats = await doorApi.attendance(token, result.booking.eventId).catch(() => null);
         if (stats) setAttendance({ ...stats, eventName: result.booking.event.name });
       } catch (err) {
         const message = refusalMessage(err);
         setOutcome({ kind: 'refused', message });
+        setScanId((n) => n + 1);
+        play('buzz');
         record({ code: typed.toUpperCase(), ok: false, message });
       } finally {
         setCode('');
@@ -83,8 +95,7 @@ export function DoorPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Door</h1>
-      <p className="mt-2 text-ink-soft">Scan or type a ticket code. Each ticket gets in once.</p>
+      <PageHeader title="Door" subtitle="Scan or type a ticket code. Each ticket gets in once." />
 
       <form onSubmit={submit} className="mt-8 flex flex-col gap-3 sm:flex-row">
         <label htmlFor="ticket-code" className="sr-only">Ticket code</label>
@@ -105,7 +116,7 @@ export function DoorPage() {
       </form>
       {cameraScanningSupported && !scanning && (
         <button type="button" className="mt-3 text-sm font-semibold text-plum underline-offset-4 hover:underline" onClick={() => setScanning(true)}>
-          📷 Scan with camera
+          <Camera aria-hidden className="mr-1 inline h-4 w-4 align-[-3px]" /> Scan with camera
         </button>
       )}
       {scanning && (
@@ -116,25 +127,28 @@ export function DoorPage() {
 
       <div className="mt-6" aria-live="polite">
         {outcome?.kind === 'admitted' && (
-          <div role="status" className="rounded-3xl bg-mint p-6 text-white">
-            <p className="text-sm font-bold uppercase tracking-wider text-white/80">✓ Valid ticket</p>
+          <div key={scanId} role="status" className="t-reveal flex items-start gap-5 rounded-[28px] bg-mint p-6 text-white shadow-soft">
+            <SuccessCheck size={64} className="shrink-0 text-white/90 [&_path]:stroke-mint" />
+            <div className="min-w-0">
+            <p className="text-sm font-bold uppercase tracking-wider text-white/80">Valid ticket</p>
             <p className="mt-1 text-5xl font-extrabold">Admit {outcome.result.booking.tickets}</p>
             <p className="mt-3 text-xl font-bold">{outcome.result.holder.name}</p>
             <p className="text-white/85">
               {outcome.result.booking.event.name} · <span className="font-mono">{outcome.result.booking.ticketCode}</span>
             </p>
+            </div>
           </div>
         )}
         {outcome?.kind === 'refused' && (
-          <div role="alert" className="rounded-3xl bg-coral p-6 text-white">
-            <p className="text-sm font-bold uppercase tracking-wider text-white/80">✕ Do not admit</p>
+          <div key={scanId} role="alert" className="t-shake rounded-[28px] bg-coral p-6 text-white shadow-soft">
+            <p className="text-sm font-bold uppercase tracking-wider text-white/80">Do not admit</p>
             <p className="mt-2 text-xl font-bold">{outcome.message}</p>
           </div>
         )}
       </div>
 
       {attendance && (
-        <section className="mt-6 rounded-3xl bg-white p-5 shadow-[0_1px_0_#d9cfbc]" aria-label="Attendance">
+        <section className="t-reveal mt-6 rounded-[20px] bg-white p-5 shadow-soft" aria-label="Attendance">
           <div className="flex items-baseline justify-between gap-3">
             <p className="font-bold">{attendance.eventName}</p>
             <p className="text-sm text-ink-soft">
@@ -142,7 +156,7 @@ export function DoorPage() {
             </p>
           </div>
           <div className="mt-3 h-3 overflow-hidden rounded-full bg-paper-deep" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of tickets admitted">
-            <div className="h-full rounded-full bg-mint transition-all" style={{ width: `${percent}%` }} />
+            <motion.div className="h-full rounded-full bg-mint" animate={{ width: `${percent}%` }} transition={{ duration: 0.6, ease: EASE_OUT }} />
           </div>
         </section>
       )}

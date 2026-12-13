@@ -4,18 +4,22 @@ import { useAuth } from '../auth/AuthContext';
 import { meApi } from '../api/endpoints';
 import type { Badge, Stub, StubWall } from '../api/types';
 import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
+import { Award, Bird, Drama, Map as MapIcon, ScanLine, Shapes, Sparkles, Ticket, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { PageHeader } from '../components/ui/PageHeader';
+import { StatWidget } from '../components/ui/StatWidget';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
 import { formatPrice, pluralize } from '../lib/format';
 
-const BADGE_GLYPHS: Record<string, string> = {
-  'opening-night': '🌟',
-  regular: '🎟️',
-  'genre-hopper': '🎨',
-  'venue-hopper': '🗺️',
-  'bring-the-crew': '👯',
-  'early-bird': '🐦',
-  'culture-vulture': '🎭',
-  'scanned-in': '✅',
+const BADGE_ICONS: Record<string, LucideIcon> = {
+  'opening-night': Sparkles,
+  regular: Ticket,
+  'genre-hopper': Shapes,
+  'venue-hopper': MapIcon,
+  'bring-the-crew': Users,
+  'early-bird': Bird,
+  'culture-vulture': Drama,
+  'scanned-in': ScanLine,
 };
 
 /** The user's collection of stubs from events they went to, with stats and badges. */
@@ -34,20 +38,20 @@ export function StubWallPage() {
 
   return (
     <>
-      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Stub Wall</h1>
-      <p className="mt-2 text-ink-soft">Every show you've been to, kept like the stub in your pocket.</p>
+      <PageHeader title="Stub Wall" subtitle="Every show you've been to, kept like the stub in your pocket." />
 
-      <dl className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat id="events" label="Events" value={String(stats.eventsAttended)} />
-        <Stat id="tickets" label="Tickets" value={String(stats.ticketsTotal)} />
-        <Stat id="spent" label="Spent" value={formatPrice(stats.totalSpent)} />
-        <Stat id="venues" label="Venues" value={String(stats.venuesVisited)} />
-      </dl>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatWidget index={0} id="events" label="Events" value={stats.eventsAttended} icon={<Ticket className="h-5 w-5" />} />
+        <StatWidget index={1} id="tickets" label="Tickets" value={stats.ticketsTotal} icon={<Award className="h-5 w-5" />} />
+        <StatWidget index={2} id="spent" label="Spent" value={stats.totalSpent} format={formatPrice} icon={<Wallet className="h-5 w-5" />} />
+        <StatWidget index={3} id="venues" label="Venues" value={stats.venuesVisited} icon={<MapIcon className="h-5 w-5" />} />
+      </div>
       {(stats.favouriteCategory || stats.upcoming > 0) && (
         <p className="mt-4 flex flex-wrap gap-2 text-sm">
           {stats.favouriteCategory && (
             <span className={`rounded-full px-3 py-1 font-semibold ${CATEGORY_STYLE[stats.favouriteCategory].chip}`}>
-              {CATEGORY_STYLE[stats.favouriteCategory].glyph} Your thing: {categoryLabel(stats.favouriteCategory)}
+              <CategoryIcon category={stats.favouriteCategory} className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+              Your thing: {categoryLabel(stats.favouriteCategory)}
             </span>
           )}
           {stats.upcoming > 0 && (
@@ -61,8 +65,8 @@ export function StubWallPage() {
       <section className="mt-10">
         <h2 className="text-xl font-extrabold">Badges</h2>
         <ul aria-label="Badges" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {wall.badges.map((badge) => (
-            <BadgeTile key={badge.id} badge={badge} />
+          {wall.badges.map((badge, i) => (
+            <BadgeTile key={badge.id} badge={badge} index={i} />
           ))}
         </ul>
       </section>
@@ -79,8 +83,8 @@ export function StubWallPage() {
           </div>
         ) : (
           <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {wall.stubs.map((stub) => (
-              <StubCard key={stub.bookingId} stub={stub} />
+            {wall.stubs.map((stub, i) => (
+              <StubCard key={stub.bookingId} stub={stub} index={i} />
             ))}
           </ul>
         )}
@@ -89,23 +93,21 @@ export function StubWallPage() {
   );
 }
 
-function Stat({ id, label, value }: { id: string; label: string; value: string }) {
-  return (
-    <div className="rounded-3xl bg-white p-4 shadow-[0_1px_0_#d9cfbc]">
-      <dt className="text-xs font-semibold uppercase tracking-wider text-ink-soft">{label}</dt>
-      <dd data-testid={`stat-${id}`} className="mt-1 text-3xl font-extrabold">{value}</dd>
-    </div>
-  );
-}
-
-function BadgeTile({ badge }: { badge: Badge }) {
+function BadgeTile({ badge, index }: { badge: Badge; index: number }) {
+  const Icon = BADGE_ICONS[badge.id] ?? Award;
   const { current, target } = badge.progress;
   return (
     <li
       data-earned={badge.earned}
-      className={`rounded-3xl p-4 ${badge.earned ? 'bg-ink text-paper' : 'border-2 border-dashed border-line text-ink-soft'}`}
+      style={{ '--i': index } as React.CSSProperties}
+      className={`t-rise rounded-[20px] p-4 transition duration-300 hover:-translate-y-0.5 ${badge.earned ? 'bg-ink text-paper shadow-soft' : 'border-2 border-dashed border-line text-ink-soft'}`}
     >
-      <span aria-hidden className={`text-3xl ${badge.earned ? '' : 'opacity-40 grayscale'}`}>{BADGE_GLYPHS[badge.id] ?? '🏅'}</span>
+      <span
+        aria-hidden
+        className={`flex h-11 w-11 items-center justify-center rounded-full ${badge.earned ? 'bg-coral text-white' : 'bg-paper-deep text-ink-soft/60'}`}
+      >
+        <Icon className="h-5 w-5" />
+      </span>
       <p className={`mt-2 font-bold ${badge.earned ? '' : 'text-ink'}`}>{badge.name}</p>
       <p className="text-xs opacity-80">{badge.description}</p>
       {badge.earned ? (
@@ -125,11 +127,12 @@ function BadgeTile({ badge }: { badge: Badge }) {
 /** Deterministic slight tilt per stub so the wall looks pinned by hand. */
 const tilt = (id: number) => ((id * 37) % 7) - 3;
 
-function StubCard({ stub }: { stub: Stub }) {
+function StubCard({ stub, index }: { stub: Stub; index: number }) {
   const style = CATEGORY_STYLE[stub.event.category];
   const date = new Date(stub.event.startsAt);
   return (
-    <li className="transition hover:rotate-0" style={{ transform: `rotate(${tilt(stub.bookingId)}deg)` }}>
+    <li className="t-rise" style={{ '--i': index } as React.CSSProperties}>
+      <div className="transition duration-300 hover:-translate-y-1 hover:rotate-0" style={{ transform: `rotate(${tilt(stub.bookingId)}deg)` }}>
       <article className="relative flex overflow-hidden rounded-2xl bg-white shadow-[0_10px_25px_-15px_rgba(27,26,23,0.6)]">
         <div className={`flex w-16 shrink-0 flex-col items-center justify-center text-white ${style.band}`}>
           <span className="text-xs font-bold uppercase">{date.toLocaleDateString(undefined, { month: 'short' })}</span>
@@ -137,7 +140,9 @@ function StubCard({ stub }: { stub: Stub }) {
           <span className="text-[10px] font-semibold opacity-80">{date.getFullYear()}</span>
         </div>
         <div className="min-w-0 flex-1 border-l-2 border-dashed border-line p-4">
-          <p className="text-xs font-semibold text-ink-soft">{style.glyph} {categoryLabel(stub.event.category)}</p>
+          <p className="flex items-center gap-1 text-xs font-semibold text-ink-soft">
+            <CategoryIcon category={stub.event.category} className="h-3 w-3" /> {categoryLabel(stub.event.category)}
+          </p>
           <h3 className="truncate text-lg font-extrabold leading-tight">{stub.event.name}</h3>
           <p className="truncate text-sm text-ink-soft">{stub.event.venue}</p>
           <p className="mt-2 font-mono text-[11px] text-ink-soft">
@@ -150,6 +155,7 @@ function StubCard({ stub }: { stub: Stub }) {
           </span>
         )}
       </article>
+      </div>
     </li>
   );
 }

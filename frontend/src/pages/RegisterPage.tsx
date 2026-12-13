@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
 import { PreferencePicker } from '../components/PreferencePicker';
 import type { Preferences } from '../api/types';
+import { Megaphone, Ticket } from 'lucide-react';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -45,17 +46,17 @@ export function RegisterPage() {
           <legend className="label">I want to</legend>
           <div className="grid grid-cols-2 gap-2">
             {([
-              ['user', '🎟️', "I'm here for tickets"],
-              ['owner', '🎤', 'I host events'],
-            ] as const).map(([value, glyph, text]) => (
+              ['user', Ticket, "I'm here for tickets"],
+              ['owner', Megaphone, 'I host events'],
+            ] as const).map(([value, Icon, text]) => (
               <label
                 key={value}
-                className={`flex cursor-pointer flex-col gap-1 rounded-2xl border-2 p-3 text-sm font-semibold transition ${
-                  role === value ? 'border-ink bg-white' : 'border-line hover:border-ink/40'
+                className={`flex cursor-pointer flex-col gap-1.5 rounded-2xl border-2 p-3 text-sm font-semibold transition active:scale-[0.98] ${
+                  role === value ? 'border-ink bg-white shadow-soft' : 'border-line hover:border-ink/40'
                 }`}
               >
                 <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
-                <span aria-hidden className="text-xl">{glyph}</span>
+                <Icon aria-hidden className={`h-5 w-5 transition-colors ${role === value ? 'text-coral' : 'text-ink-soft'}`} />
                 {text}
               </label>
             ))}

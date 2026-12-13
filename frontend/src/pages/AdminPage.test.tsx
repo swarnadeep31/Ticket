@@ -70,8 +70,10 @@ describe('AdminPage', () => {
     renderSignedIn(<AdminPage />, 'admin');
 
     await userEvent.click(await screen.findByRole('tab', { name: /events/i }));
-    expect(await screen.findByText('Harbour Jam')).toBeInTheDocument();
-    expect(screen.getByText('Hana Host')).toBeInTheDocument();
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('Harbour Jam')).toBeInTheDocument();
+    expect(within(panel).getByText('Hana Host')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: /top events by revenue/i })).toHaveTextContent('Harbour Jam');
 
     await userEvent.click(screen.getByRole('tab', { name: /bookings/i }));
     expect(await screen.findByText('STB-AAAA-BBBB')).toBeInTheDocument();

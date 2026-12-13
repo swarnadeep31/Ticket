@@ -1,6 +1,8 @@
 import type { EventItem, WaitlistEntry } from '../api/types';
 import { bookingBlockReason, hasStarted } from '../lib/eventStatus';
 import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
+import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CategoryIcon } from './ui/CategoryIcon';
 import { dateParts, formatPrice, formatTime, pluralize } from '../lib/format';
 
 interface AdminActions {
@@ -25,10 +27,12 @@ interface EventCardProps {
   admin?: AdminActions;
   /** Seat Relay actions; omitted where the waitlist isn't available. */
   waitlist?: WaitlistControls;
+  /** Position in a list, used to stagger the entrance. */
+  index?: number;
 }
 
 /** An event rendered as a tear-off ticket: details on the left, stub with price and Book on the right. */
-export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProps) {
+export function EventCard({ event, now, onBook, admin, waitlist, index = 0 }: EventCardProps) {
   const blockReason = bookingBlockReason(event, now);
   const started = hasStarted(event, now);
   const style = CATEGORY_STYLE[event.category];
@@ -36,9 +40,10 @@ export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProp
   const lowStock = !blockReason && event.seatsAvailable <= 10;
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_1px_0_#d9cfbc,0_12px_30px_-18px_rgba(27,26,23,0.45)] transition hover:-translate-y-0.5 sm:flex-row">
-      <div className={`h-1.5 w-full sm:h-auto sm:w-1.5 ${style.band}`} aria-hidden />
-
+    <article
+      className="t-rise group relative flex flex-col overflow-hidden rounded-[20px] bg-white shadow-soft transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(217,207,188,0.6),0_22px_45px_-20px_rgba(27,26,23,0.35)] sm:flex-row"
+      style={{ '--i': index } as React.CSSProperties}
+    >
       <div className="flex flex-1 gap-4 p-5">
         <div className="flex w-14 shrink-0 flex-col items-center rounded-2xl bg-paper py-2 text-center">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">{month}</span>
@@ -48,19 +53,17 @@ export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProp
 
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.chip}`}>
-              <span aria-hidden>{style.glyph} </span>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.chip}`}>
+              <CategoryIcon category={event.category} className="h-3 w-3" />
               {categoryLabel(event.category)}
             </span>
             <span className="font-mono text-[11px] font-bold tracking-wide text-ink-soft">{event.code}</span>
           </div>
           <h3 className="truncate text-lg font-bold leading-tight">{event.name}</h3>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-soft">
-            <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="currentColor" aria-hidden>
-              <path d="M10 2a6 6 0 0 0-6 6c0 4.5 6 10 6 10s6-5.5 6-10a6 6 0 0 0-6-6zm0 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" />
-            </svg>
+            <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{event.venue}</span>
-            <span aria-hidden>·</span>
+            <Clock aria-hidden className="ml-1 h-3.5 w-3.5 shrink-0" />
             <span className="shrink-0">{formatTime(event.startsAt)}</span>
           </p>
           <p className={`mt-3 text-xs font-semibold ${blockReason ? 'text-ink-soft' : lowStock ? 'text-coral-deep' : 'text-mint'}`}>
@@ -69,22 +72,25 @@ export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProp
 
           {admin && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {[
-                ['Edit', admin.onEdit],
-                ['Add seats', admin.onAddSeats],
-                ['Delete', admin.onDelete],
-              ].map(([label, handler]) => (
+              {(
+                [
+                  ['Edit', Pencil, admin.onEdit],
+                  ['Add seats', Plus, admin.onAddSeats],
+                  ['Delete', Trash2, admin.onDelete],
+                ] as const
+              ).map(([label, Icon, handler]) => (
                 <button
-                  key={label as string}
+                  key={label}
                   type="button"
-                  onClick={() => (handler as AdminActions['onEdit'])(event)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  onClick={() => handler(event)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 ${
                     label === 'Delete'
                       ? 'border-coral/30 text-coral-deep hover:bg-coral/10'
                       : 'border-ink/15 hover:border-ink/40'
                   }`}
                 >
-                  {label as string}
+                  <Icon aria-hidden className="h-3 w-3" />
+                  {label}
                 </button>
               ))}
             </div>
@@ -102,7 +108,7 @@ export function EventCard({ event, now, onBook, admin, waitlist }: EventCardProp
         </div>
         <button
           type="button"
-          className="btn-primary shrink-0 whitespace-nowrap"
+          className="btn-primary shrink-0 whitespace-nowrap active:scale-95"
           disabled={blockReason !== null}
           onClick={() => onBook(event)}
         >

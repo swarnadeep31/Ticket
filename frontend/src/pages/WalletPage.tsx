@@ -2,6 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useWallet } from '../wallet/WalletContext';
 import { useToast } from '../components/Toast';
 import { formatPrice } from '../lib/format';
+import { play } from '../lib/sounds';
+import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
+import { AmbientBackground } from '../components/ui/AmbientBackground';
+import { PageHeader } from '../components/ui/PageHeader';
 
 const QUICK_AMOUNTS = [25, 50, 100, 250];
 const MAX_TOP_UP = 5000;
@@ -9,9 +14,9 @@ const MAX_TOP_UP = 5000;
 const signed = (amount: number) => `${amount < 0 ? '−' : '+'}${formatPrice(Math.abs(amount))}`;
 
 const TYPE_STYLE = {
-  top_up: { glyph: '➕', label: 'Top-up' },
-  purchase: { glyph: '🎟️', label: 'Purchase' },
-  refund: { glyph: '↩️', label: 'Refund' },
+  top_up: { Icon: Plus, label: 'Top-up', tone: 'bg-mint/15 text-mint' },
+  purchase: { Icon: ArrowUpRight, label: 'Purchase', tone: 'bg-ink/5 text-ink' },
+  refund: { Icon: ArrowDownLeft, label: 'Refund', tone: 'bg-plum/10 text-plum' },
 } as const;
 
 /** Demo wallet: balance, quick and custom top-ups, and the full history of movements. */
@@ -25,6 +30,7 @@ export function WalletPage() {
     setBusy(true);
     try {
       await topUp(amount);
+      play('paid');
       toast(`Added ${formatPrice(amount)} to your wallet`);
       setCustom('');
     } catch (err) {
@@ -44,10 +50,10 @@ export function WalletPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Wallet</h1>
-      <p className="mt-2 text-ink-soft">Tickets are paid from here, and refunds come straight back.</p>
+      <PageHeader title="Wallet" subtitle="Tickets are paid from here, and refunds come straight back." />
 
-      <section className="mt-8 rounded-3xl bg-ink p-6 text-paper">
+      <section className="relative isolate overflow-hidden rounded-[28px] bg-ink p-6 text-paper shadow-soft">
+        <AmbientBackground className="-z-10 opacity-70" />
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-paper/60">Balance</p>
           <span className="rounded-full bg-paper/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-paper/70">
@@ -55,7 +61,7 @@ export function WalletPage() {
           </span>
         </div>
         <p data-testid="wallet-balance" className="mt-1 text-5xl font-extrabold">
-          {balance === null ? '…' : formatPrice(balance)}
+          {balance === null ? '…' : <AnimatedNumber value={balance} format={formatPrice} />}
         </p>
 
         <div className="mt-6 grid grid-cols-4 gap-2">
@@ -66,7 +72,7 @@ export function WalletPage() {
               aria-label={`Add $${amount}`}
               disabled={busy}
               onClick={() => add(amount)}
-              className="rounded-2xl bg-paper/10 py-3 text-sm font-bold transition hover:bg-paper/20 disabled:opacity-50"
+              className="rounded-2xl bg-paper/10 py-3 text-sm font-bold backdrop-blur transition hover:bg-paper/20 active:scale-95 disabled:opacity-50"
             >
               +${amount}
             </button>
@@ -100,10 +106,14 @@ export function WalletPage() {
         {transactions.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-line px-4 py-8 text-center text-ink-soft">No activity yet.</p>
         ) : (
-          <ul aria-label="Wallet history" className="divide-y divide-line rounded-3xl bg-white shadow-[0_1px_0_#d9cfbc]">
-            {transactions.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                <span aria-hidden className="text-lg">{TYPE_STYLE[t.type].glyph}</span>
+          <ul aria-label="Wallet history" className="divide-y divide-line overflow-hidden rounded-[20px] bg-white shadow-soft">
+            {transactions.map((t, i) => {
+              const { Icon, tone } = TYPE_STYLE[t.type];
+              return (
+              <li key={t.id} className="t-rise flex items-center gap-3 px-4 py-3" style={{ '--i': i } as React.CSSProperties}>
+                <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${tone}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{t.description}</p>
                   <p className="text-xs text-ink-soft">
@@ -115,7 +125,8 @@ export function WalletPage() {
                   <p className="text-xs text-ink-soft">{formatPrice(t.balanceAfter)}</p>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>

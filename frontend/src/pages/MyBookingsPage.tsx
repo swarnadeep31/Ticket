@@ -8,7 +8,10 @@ import { TicketDialog } from '../components/TicketDialog';
 import { useWaitlist } from '../waitlist/WaitlistContext';
 import { useWallet } from '../wallet/WalletContext';
 import type { WaitlistEntry } from '../api/types';
-import { EmptyState, ErrorBanner, LoadingGrid } from '../components/States';
+import { EmptyState, ErrorBanner, LoadingRows } from '../components/States';
+import { PageHeader } from '../components/ui/PageHeader';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
+import { Hourglass, Repeat, ScanLine } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { CATEGORY_STYLE } from '../lib/categories';
 import { formatDateTime, formatPrice, pluralize } from '../lib/format';
@@ -46,8 +49,7 @@ export function MyBookingsPage() {
 
   return (
     <>
-      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">My bookings</h1>
-      <p className="mt-2 text-ink-soft">Every stub you've collected.</p>
+      <PageHeader title="My bookings" subtitle="Your tickets, ready for the door." />
 
       {waitlist.entries.length > 0 && (
         <section className="mt-8" aria-label="Seat Relay">
@@ -61,7 +63,7 @@ export function MyBookingsPage() {
                 onClaim={() =>
                   waitlist.claim(entry.id).then(
                     () => {
-                      toast('Seats claimed. Enjoy the show! 🎉');
+                      toast('Seats claimed. Enjoy the show!');
                       load();
                       wallet.refresh();
                     },
@@ -76,7 +78,7 @@ export function MyBookingsPage() {
 
       <div className="mt-8">
         {error && <ErrorBanner message={error} onRetry={load} />}
-        {!error && bookings === null && <LoadingGrid />}
+        {!error && bookings === null && <LoadingRows />}
         {bookings?.length === 0 && (
           <EmptyState title="No bookings yet">
             <Link to="/" className="font-semibold text-coral-deep underline-offset-4 hover:underline">
@@ -86,9 +88,10 @@ export function MyBookingsPage() {
         )}
         {bookings && bookings.length > 0 && (
           <div className="space-y-4">
-            {bookings.map((booking) => (
+            {bookings.map((booking, i) => (
               <BookingRow
                 key={booking.id}
+                index={i}
                 booking={booking}
                 onCancel={() => setToCancel(booking)}
                 onShowTicket={() => setTicket(booking)}
@@ -116,8 +119,10 @@ export function MyBookingsPage() {
 function WaitlistRow({ entry, onLeave, onClaim }: { entry: WaitlistEntry; onLeave: () => void; onClaim: () => void }) {
   const offered = entry.status === 'offered';
   return (
-    <article className={`flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center ${offered ? 'bg-ink text-paper' : 'border-2 border-dashed border-line'}`}>
-      <span aria-hidden className="text-2xl">{offered ? '🔁' : '⏳'}</span>
+    <article className={`t-rise flex flex-col gap-3 rounded-[20px] p-4 sm:flex-row sm:items-center ${offered ? 'bg-ink text-paper shadow-soft' : 'border-2 border-dashed border-line'}`}>
+      <span aria-hidden className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${offered ? 'bg-coral/20 text-coral' : 'bg-paper-deep text-ink-soft'}`}>
+        {offered ? <Repeat className="h-5 w-5" /> : <Hourglass className="h-5 w-5" />}
+      </span>
       <div className="min-w-0 flex-1">
         <h3 className="font-bold">{entry.event.name}</h3>
         <p className={`text-sm ${offered ? 'text-paper/75' : 'text-ink-soft'}`}>
@@ -134,14 +139,27 @@ function WaitlistRow({ entry, onLeave, onClaim }: { entry: WaitlistEntry; onLeav
   );
 }
 
-function BookingRow({ booking, onCancel, onShowTicket }: { booking: Booking; onCancel: () => void; onShowTicket: () => void }) {
+function BookingRow({
+  booking,
+  onCancel,
+  onShowTicket,
+  index,
+}: {
+  booking: Booking;
+  onCancel: () => void;
+  onShowTicket: () => void;
+  index: number;
+}) {
   const cancelled = booking.status === 'cancelled';
   const style = CATEGORY_STYLE[booking.event.category];
 
   return (
-    <article className={`flex flex-col gap-4 rounded-3xl bg-white p-5 shadow-[0_1px_0_#d9cfbc] sm:flex-row sm:items-center ${cancelled ? 'opacity-70' : ''}`}>
-      <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl ${style.chip}`}>
-        {style.glyph}
+    <article
+      className={`t-rise flex flex-col gap-4 rounded-[20px] bg-white p-5 shadow-soft transition duration-300 hover:-translate-y-0.5 sm:flex-row sm:items-center ${cancelled ? 'opacity-70' : ''}`}
+      style={{ '--i': index } as React.CSSProperties}
+    >
+      <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${style.chip}`}>
+        <CategoryIcon category={booking.event.category} className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -160,7 +178,11 @@ function BookingRow({ booking, onCancel, onShowTicket }: { booking: Booking; onC
         </p>
         <p className="mt-1 font-mono text-xs text-ink-soft">
           {booking.ticketCode} · booked {new Date(booking.bookedAt).toLocaleDateString()}
-          {booking.checkedInAt && <span className="ml-2 font-sans font-bold text-mint">✓ Admitted</span>}
+          {booking.checkedInAt && (
+            <span className="ml-2 inline-flex items-center gap-1 font-sans font-bold text-mint">
+              <ScanLine aria-hidden className="h-3 w-3" /> Admitted
+            </span>
+          )}
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 border-t border-dashed border-line pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">

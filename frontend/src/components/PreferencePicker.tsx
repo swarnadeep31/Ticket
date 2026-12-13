@@ -1,5 +1,8 @@
 import { CATEGORIES, type Category, type Preferences } from '../api/types';
-import { CATEGORY_STYLE, categoryLabel } from '../lib/categories';
+import { categoryLabel } from '../lib/categories';
+import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { CategoryIcon } from './ui/CategoryIcon';
+import { play } from '../lib/sounds';
 
 type Choice = 'neutral' | 'liked' | 'disliked';
 
@@ -33,9 +36,12 @@ export function PreferencePicker({ value, onChange }: { value: Preferences; onCh
             <button
               key={category}
               type="button"
-              onClick={() => cycle(category)}
+              onClick={() => {
+                play('tick');
+                cycle(category);
+              }}
               aria-label={`${label} (${choice === 'neutral' ? 'no preference' : choice})`}
-              className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${
                 choice === 'liked'
                   ? 'border-mint bg-mint text-white'
                   : choice === 'disliked'
@@ -43,7 +49,13 @@ export function PreferencePicker({ value, onChange }: { value: Preferences; onCh
                     : 'border-line bg-white hover:border-ink/40'
               }`}
             >
-              <span aria-hidden>{choice === 'liked' ? '👍 ' : choice === 'disliked' ? '👎 ' : `${CATEGORY_STYLE[category].glyph} `}</span>
+              {choice === 'liked' ? (
+                <ThumbsUp aria-hidden className="h-3.5 w-3.5" />
+              ) : choice === 'disliked' ? (
+                <ThumbsDown aria-hidden className="h-3.5 w-3.5" />
+              ) : (
+                <CategoryIcon category={category} className="h-3.5 w-3.5" />
+              )}
               {label}
             </button>
           );

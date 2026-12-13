@@ -1,0 +1,107 @@
+/*
+ * Motion snippets adapted from Transitions.dev by Jakub Antalik
+ * (https://transitions.dev, see THIRD_PARTY_NOTICES.md): motion tokens, modal,
+ * toast, skeleton pulse + reveal, success check, error shake, staggered text
+ * reveal and toggle. Every snippet keeps its prefers-reduced-motion guard.
+ */
+:root {
+  --duration-stagger: 40ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --blur-small: 2px;
+  --blur-medium: 3px;
+}
+
+/* ── Modal open (scale-up + fade); backdrop fades with it ───────────── */
+@keyframes t-modal-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes t-sheet-in {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes t-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.t-backdrop { animation: t-fade-in var(--duration-fast) var(--ease-smooth-out) both; }
+.t-modal { animation: t-sheet-in var(--duration-fast) var(--ease-smooth-out) both; }
+@media (min-width: 640px) {
+  .t-modal { animation-name: t-modal-in; }
+}
+
+/* ── Toast: rises from below with fade + cross-blur ─────────────────── */
+@keyframes t-toast-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); filter: blur(2px); }
+  to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+.t-toast { animation: t-toast-in var(--duration-medium) var(--ease-smooth-out) both; }
+
+/* ── Skeleton pulse, then content reveal (cross-fade + cross-blur) ──── */
+@keyframes t-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.5; }
+}
+.t-skel > * { animation: t-skel-pulse 1000ms ease-in-out infinite; }
+@keyframes t-reveal {
+  from { opacity: 0; filter: blur(var(--blur-small)); }
+  to   { opacity: 1; filter: blur(0); }
+}
+.t-reveal { animation: t-reveal var(--duration-slow) ease-in-out both; }
+
+/* ── Staggered rise for headings and lists: set --i on each item ────── */
+@keyframes t-rise {
+  from { opacity: 0; transform: translateY(12px); filter: blur(var(--blur-medium)); }
+  to   { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.t-rise {
+  animation: t-rise var(--duration-very-slow) var(--ease-smooth-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * var(--duration-stagger));
+}
+
+/* ── Success check: fade + rotate + bob + blur, then the stroke draws ─ */
+@keyframes t-check-in {
+  from { opacity: 0; transform: rotate(80deg); translate: 0 40px; filter: blur(10px); }
+  to   { opacity: 1; transform: rotate(0deg); translate: 0 0; filter: blur(0); }
+}
+@keyframes t-check-draw { to { stroke-dashoffset: 0; } }
+.t-success-check { display: inline-block; animation: t-check-in var(--duration-very-slow) var(--ease-bounce) both; }
+.t-success-check svg { display: block; overflow: visible; }
+.t-success-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: t-check-draw var(--duration-very-slow) var(--ease-smooth-out) 80ms forwards;
+}
+
+/* ── Error shake: four eased segments (80/60/80/60 ms) ──────────────── */
+@keyframes t-shake {
+  0%      { transform: translateX(0);    animation-timing-function: var(--ease-smooth-out); }
+  28.57%  { transform: translateX(6px);  animation-timing-function: var(--ease-smooth-out); }
+  57.14%  { transform: translateX(-6px); animation-timing-function: var(--ease-smooth-out); }
+  78.57%  { transform: translateX(4px);  animation-timing-function: var(--ease-smooth-out); }
+  100%    { transform: translateX(0); }
+}
+.t-shake { animation: t-shake 280ms linear; }
+
+/* ── Toggle: thumb travels with a double-bounce overshoot ───────────── */
+@keyframes t-toggle-on {
+  0% { translate: 0 0; } 55% { translate: calc(var(--toggle-travel) + 1px) 0; } 100% { translate: var(--toggle-travel) 0; }
+}
+@keyframes t-toggle-off {
+  0% { translate: var(--toggle-travel) 0; } 55% { translate: -1px 0; } 100% { translate: 0 0; }
+}
+.t-toggle { --toggle-travel: 18px; }
+.t-toggle[data-on='true'] .t-toggle-thumb { translate: var(--toggle-travel) 0; }
+.t-toggle.is-init[data-on='true'] .t-toggle-thumb { animation: t-toggle-on 350ms var(--ease-bounce) both; }
+.t-toggle.is-init[data-on='false'] .t-toggle-thumb { animation: t-toggle-off 350ms var(--ease-bounce) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-backdrop, .t-modal, .t-toast, .t-reveal, .t-rise, .t-success-check, .t-shake,
+  .t-skel > *, .t-toggle-thumb {
+    animation: none !important;
+  }
+  .t-success-check path { stroke-dashoffset: 0 !important; animation: none !important; }
+}

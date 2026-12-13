@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { AuthShell } from './AuthShell';
+import { play } from '../lib/sounds';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -11,6 +12,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bumped on each failure so the form re-runs its shake animation.
+  const [attempt, setAttempt] = useState(0);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -22,6 +25,8 @@ export function LoginPage() {
       navigate(from ?? '/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
+      setAttempt((n) => n + 1);
+      play('buzz');
       setBusy(false);
     }
   };
@@ -38,7 +43,7 @@ export function LoginPage() {
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form key={attempt} onSubmit={submit} className={`space-y-5 ${attempt > 0 ? 't-shake' : ''}`}>
         <div>
           <label htmlFor="email" className="label">Email</label>
           <input id="email" type="email" autoComplete="email" required className="field" value={email} onChange={(e) => setEmail(e.target.value)} />

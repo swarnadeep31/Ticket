@@ -4,6 +4,8 @@ import { useAuth } from '../auth/AuthContext';
 import { useWallet } from '../wallet/WalletContext';
 import { WalletCard } from '../components/WalletCard';
 import { PickedForYou } from '../components/PickedForYou';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Plus } from 'lucide-react';
 import { eventsApi } from '../api/endpoints';
 import type { EventFilters as Filters, EventItem } from '../api/types';
 import { EventCard } from '../components/EventCard';
@@ -76,7 +78,7 @@ export function EventsPage() {
     onJoin: (e: EventItem) => setDialog({ kind: 'waitlist', event: e }),
     onLeave: (e: EventItem) => runWaitlistAction(() => waitlist.leave(e.id), `Left the line for ${e.name}`),
     onClaim: (entry: { id: number; tickets: number }) =>
-      runWaitlistAction(() => waitlist.claim(entry.id), `Claimed ${pluralize(entry.tickets, 'seat')} for ${event.name} 🎉`),
+      runWaitlistAction(() => waitlist.claim(entry.id), `Claimed ${pluralize(entry.tickets, 'seat')} for ${event.name}`),
   });
 
   const manageActions = {
@@ -87,23 +89,21 @@ export function EventsPage() {
 
   return (
     <>
-      <section className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-coral-deep">Hey {user?.name?.split(' ')[0]} 👋</p>
-          <h1 className="mt-1 text-4xl font-extrabold tracking-tight sm:text-5xl">What's on</h1>
-          <p className="mt-2 text-ink-soft">
-            {events ? `${pluralize(events.length, 'upcoming event')} waiting for you.` : 'Finding upcoming events…'}
-          </p>
-        </div>
-        <div className="flex flex-col gap-3 sm:items-end">
-          <WalletCard />
-          {isHost && (
-            <button type="button" className="btn-ghost self-start sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
-              <span aria-hidden className="text-lg leading-none">+</span> New event
-            </button>
-          )}
-        </div>
-      </section>
+      <PageHeader
+        eyebrow={`Hey ${user?.name?.split(' ')[0] ?? 'there'} 👋`}
+        title="What's on"
+        subtitle={events ? `${pluralize(events.length, 'upcoming event')} waiting for you.` : 'Finding upcoming events…'}
+        actions={
+          <div className="flex flex-col gap-3 sm:items-end">
+            <WalletCard />
+            {isHost && (
+              <button type="button" className="btn-ghost self-start active:scale-95 sm:self-auto" onClick={() => setDialog({ kind: 'create' })}>
+                <Plus aria-hidden className="h-4 w-4" /> New event
+              </button>
+            )}
+          </div>
+        }
+      />
 
       <PickedForYou
         onSelect={(event) => setDialog({ kind: event.seatsAvailable > 0 ? 'book' : 'waitlist', event })}
@@ -120,9 +120,10 @@ export function EventsPage() {
         )}
         {events && events.length > 0 && (
           <div className="grid gap-5 xl:grid-cols-2">
-            {events.map((event) => (
+            {events.map((event, i) => (
               <EventCard
                 key={event.id}
+                index={i}
                 event={event}
                 now={now}
                 onBook={(e) => setDialog({ kind: 'book', event: e })}
@@ -149,9 +150,10 @@ export function EventsPage() {
             const booking = await eventsApi.book(token, dialog.event.id, tickets);
             replaceEvent({ ...dialog.event, seatsAvailable: dialog.event.seatsAvailable - booking.tickets });
             wallet.refresh();
-            toast(`Booked ${pluralize(booking.tickets, 'ticket')} for ${dialog.event.name} 🎉`);
-            close();
+            toast(`Booked ${pluralize(booking.tickets, 'ticket')} for ${dialog.event.name}`);
+            return booking;
           }}
+          onViewTickets={() => navigate('/bookings')}
         />
       )}
       {dialog?.kind === 'waitlist' && (
